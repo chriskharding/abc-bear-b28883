@@ -9,7 +9,14 @@
 // door does not exist anywhere in the app.
 
 export const TV_PLAYLIST: string[] = [
-  // 'xxxxxxxxxxx', // paste approved YouTube video IDs here, in play order
+  'eklKUHyI9gI', // Cute Penguin Moments - 27m, BBC Earth Kids
+  'uZFah_EkWdQ', // Learn About Baby Animals - 39m, BBC Earth Kids
+  'bjRpNYq8Ts0', // Adorable World of Baby Animals - 39m, BBC Earth Kids
+  'p4NFktDA0Jo', // Farm Friends Animal Facts - 28m, BBC Earth Kids
+  'FwOoC0QdeG4', // Elephants Being Elephants - 38m, BBC Earth
+  'UwMNjVBV_LM', // Family Moments from the Animal Kingdom - 1h, BBC Earth
+  'YD9ySeV5aDU', // Mothers of the Animal Kingdom - 23m, BBC Earth
+  'Eo-ymUtJ2NM', // Colours of the Animal Kingdom - 30m, BBC Earth
 ];
 
 /** One ticket buys this much screen, ads included. */
