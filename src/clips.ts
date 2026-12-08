@@ -299,6 +299,13 @@ export const CLIPS: Clip[] = [
     essential: false,
   },
   {
+    id: 'phrase:tv-intro',
+    label: 'Guess what! I have an Animal TV! Finish your reading and you win a TV ticket!',
+    direction: 'The big reveal, once ever - excited secret-sharing voice. He has to catch HOW to earn it: reading wins the ticket.',
+    group: 'Animal TV',
+    essential: false,
+  },
+  {
     id: 'phrase:tv-earned',
     label: 'WOW! You earned Animal TV! Look for the TV!',
     direction: 'Big excited reveal at the end of a session - he just won something rare.',

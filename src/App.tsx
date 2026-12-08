@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { Bear, type Mood } from './Bear';
 import { buildSession, soundFor, type Round } from './curriculum';
 import { roar, grumble, say, wakeAudio } from './audio';
-import { playClip, stopAll, clipDuration, unlockPlayer, listRoarIds } from './audioBank';
+import { playClip, stopAll, clipDuration, unlockPlayer, listRoarIds, hasClip } from './audioBank';
 import { OFFER_IDS } from './clips';
 import { FRUITS } from './fruits';
 import { recordLetterAnswer, recordSession, recordWordRead } from './stats';
@@ -16,7 +16,10 @@ import { BookShelf, BookReader } from './BookReader';
 import type { Book } from './books';
 import { ParentPage } from './ParentPage';
 import { TvScreen } from './TvScreen';
-import { tvPlaylist, tvPreviewId, tvTickets, grantTvTicket, spendTvTicket } from './tv';
+import {
+  tvPlaylist, tvPreviewId, tvTickets, grantTvTicket, spendTvTicket,
+  tvIntroSeen, markTvIntroSeen,
+} from './tv';
 
 type Phase = 'start' | 'play' | 'done' | 'record' | 'roars' | 'abc' | 'shelf' | 'parent' | 'tv';
 
@@ -80,6 +83,8 @@ export default function App() {
   /** The 3-2-1 of the start ritual; null when not counting. */
   const [count, setCount] = useState<number | null>(null);
   const [openBook, setOpenBook] = useState<Book | null>(null);
+  /** The TV-and-ticket card shown while the bear explains Animal TV. */
+  const [tvIntro, setTvIntro] = useState(false);
   /** Soundboard currency: roar plays cost one, finishing a session refills. */
   const [tokens, setTokens] = useState(loadTokens);
   const setTokensPersist = (n: number) => {
@@ -152,6 +157,18 @@ export default function App() {
       () => say("When I'm happy, I roar! If you hear me roar, it means great job!", { rate: 0.9 }),
       3400,
     );
+
+    // Introduce Animal TV once, in the family voice, with the TV-and-ticket
+    // card on screen - he can't read, so the deal has to be SAID: finish
+    // your reading, win a ticket. The whole moment waits for the recording
+    // to exist: a wordless flash of the card would teach nothing.
+    if (tvPlaylist().length > 0 && !tvIntroSeen() && await hasClip('phrase:tv-intro')) {
+      setTvIntro(true);
+      if (await playClip('phrase:tv-intro')) markTvIntroSeen();
+      await wait(600); // a beat to look at the ticket
+      setTvIntro(false);
+    }
+
     setMood('calm');
     setLocked(false);
     setPhase('play');
@@ -235,6 +252,17 @@ export default function App() {
 
       {/* key re-triggers the pop for each number */}
       {count !== null && <div className="countdown" key={count}>{count}</div>}
+
+      {/* The Animal TV deal, drawn for a non-reader: reading → ticket → TV. */}
+      {tvIntro && (
+        <div className="tv-intro" role="img" aria-label="read to earn a TV ticket">
+          <span className="tv-intro__step">📚</span>
+          <span className="tv-intro__arrow">→</span>
+          <span className="tv-intro__step tv-intro__step--ticket">🎟️</span>
+          <span className="tv-intro__arrow">→</span>
+          <span className="tv-intro__step">📺</span>
+        </div>
+      )}
 
       {phase === 'play' && round?.kind === 'sound' && (
         <SoundRound

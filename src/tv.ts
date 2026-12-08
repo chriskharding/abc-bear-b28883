@@ -32,6 +32,13 @@ export function tvPlaylist(): string[] {
   return preview ? [preview] : TV_PLAYLIST;
 }
 
+/** The bear explains Animal TV once - in the start ritual, in Chris's voice.
+ *  Only marked seen after the recorded line actually PLAYED: a silent intro
+ *  teaches nothing, so it keeps waiting for the recording. */
+const INTRO_KEY = 'abc-bear-tv-intro';
+export const tvIntroSeen = () => localStorage.getItem(INTRO_KEY) === '1';
+export const markTvIntroSeen = () => localStorage.setItem(INTRO_KEY, '1');
+
 export function tvTickets(): number {
   const raw = Number(localStorage.getItem(TICKET_KEY));
   return Number.isFinite(raw) && raw >= 0 ? Math.min(raw, MAX_TV_TICKETS) : 0;
