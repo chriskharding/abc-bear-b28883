@@ -195,7 +195,7 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
                   {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
                 </span>
                 <span className="tv-timer__paws">
-                  {Array.from({ length: 5 }, (_, i) => (
+                  {Array.from({ length: TV_SECONDS / 60 }, (_, i) => (
                     <span key={i} className={`tv-paw ${i >= pawsLeft ? 'tv-paw--gone' : ''}`}>
                       🐾
                     </span>

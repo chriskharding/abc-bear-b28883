@@ -22,8 +22,8 @@ export const TV_PLAYLIST: string[] = [
   'UwMNjVBV_LM', // Family Moments from the Animal Kingdom - 1h, BBC Earth
 ];
 
-/** One ticket buys this much screen, ads included. */
-export const TV_SECONDS = 5 * 60;
+/** One ticket buys this much show (ads don't count against it). */
+export const TV_SECONDS = 3 * 60;
 /** Chris's price (Dec 8): THREE finished reading sessions earn one ticket. */
 export const SESSIONS_PER_TICKET = 3;
 /** Tickets bank up to three - "earn more or watch now" is a real choice. */
