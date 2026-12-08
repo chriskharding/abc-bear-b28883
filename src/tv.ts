@@ -8,15 +8,18 @@
 // watched and approved (the part after v= in the URL). Empty list = the TV
 // door does not exist anywhere in the app.
 
+// Safari and real life first - Charlie's taste, Dec 8 2026.
 export const TV_PLAYLIST: string[] = [
-  'eklKUHyI9gI', // Cute Penguin Moments - 27m, BBC Earth Kids
-  'uZFah_EkWdQ', // Learn About Baby Animals - 39m, BBC Earth Kids
-  'bjRpNYq8Ts0', // Adorable World of Baby Animals - 39m, BBC Earth Kids
-  'p4NFktDA0Jo', // Farm Friends Animal Facts - 28m, BBC Earth Kids
+  '3-QqmQ_MIe4', // A Journey Across Africa - 50m, BBC Earth
+  'nSoUW5vKAf4', // REAL safari drive: muddy elephants - 4h, WildEarth SafariLIVE
+  'XieK_DrDYLM', // Amazing Animals of Africa - 1h29, BBC Earth
   'FwOoC0QdeG4', // Elephants Being Elephants - 38m, BBC Earth
+  'j38Fqcnfz6M', // Chasing the African Rains - 45m, Nat Geo Animals
+  '-aklu9_skFc', // Amazing Wildlife of Africa in 4K - 38m, BBC Earth
+  'o50N3-OaGdM', // An Adventure Through Africa in 4K - 59m, BBC Earth
+  'eklKUHyI9gI', // Cute Penguin Moments - 27m, BBC Earth Kids
+  'p4NFktDA0Jo', // Farm Friends Animal Facts - 28m, BBC Earth Kids
   'UwMNjVBV_LM', // Family Moments from the Animal Kingdom - 1h, BBC Earth
-  'YD9ySeV5aDU', // Mothers of the Animal Kingdom - 23m, BBC Earth
-  'Eo-ymUtJ2NM', // Colours of the Animal Kingdom - 30m, BBC Earth
 ];
 
 /** One ticket buys this much screen, ads included. */
@@ -63,27 +66,35 @@ export function spendTvTicket(): number {
   return n;
 }
 
-/** Where the show left off: which episode of the playlist, and the second
- *  within it. The next ticket picks up right there. */
+/** Where the show left off. Saved by VIDEO ID, not position - Chris curates
+ *  the playlist, and a reorder must never hand one episode's seconds to a
+ *  different one. If the saved episode left the playlist, whatever took its
+ *  slot starts fresh. */
 export function tvProgress(): { index: number; seconds: number } {
+  const list = tvPlaylist();
+  if (!list.length) return { index: 0, seconds: 0 };
   try {
     const raw = JSON.parse(localStorage.getItem(POS_KEY) ?? '');
-    const list = tvPlaylist();
-    const index = Number.isFinite(raw?.index) && list.length
+    const seconds = Number.isFinite(raw?.seconds) && raw.seconds > 0 ? raw.seconds : 0;
+    const byId = typeof raw?.id === 'string' ? list.indexOf(raw.id) : -1;
+    if (byId >= 0) return { index: byId, seconds };
+    const index = Number.isFinite(raw?.index)
       ? ((raw.index % list.length) + list.length) % list.length
       : 0;
-    const seconds = Number.isFinite(raw?.seconds) && raw.seconds > 0 ? raw.seconds : 0;
-    return { index, seconds };
+    // The saved video is gone from the list - start its replacement fresh.
+    return { index, seconds: typeof raw?.id === 'string' ? 0 : seconds };
   } catch {
     return { index: 0, seconds: 0 };
   }
 }
 
 export function saveTvProgress(index: number, seconds: number) {
-  localStorage.setItem(POS_KEY, JSON.stringify({ index, seconds }));
+  localStorage.setItem(POS_KEY, JSON.stringify({ index, id: tvPlaylist()[index], seconds }));
 }
 
 /** The episode finished - the next ticket starts the next one from the top. */
 export function finishTvVideo(index: number) {
-  localStorage.setItem(POS_KEY, JSON.stringify({ index: index + 1, seconds: 0 }));
+  const list = tvPlaylist();
+  const next = list.length ? (index + 1) % list.length : 0;
+  localStorage.setItem(POS_KEY, JSON.stringify({ index: next, id: list[next], seconds: 0 }));
 }
