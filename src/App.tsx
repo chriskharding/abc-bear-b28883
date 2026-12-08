@@ -897,8 +897,8 @@ function DoneScreen({
     );
   };
 
-  /** A basket of ten: the fruit plus a big 10 badge, so "each basket is ten"
-   *  is visible, not just asserted. */
+  /** A basket of ten: TEN actual fruits in a 5x2 ten-frame, so "each basket
+   *  is ten" is something he can SEE and count, not a numeral to trust. */
   const basketBtn = (i: number, isEaten: boolean) => (
     <button
       key={i}
@@ -906,7 +906,11 @@ function DoneScreen({
       onClick={() => eat(i)}
       aria-label="basket of ten"
     >
-      <span className="basket__fruit">{fruit.render()}</span>
+      <span className="basket__stack" aria-hidden="true">
+        {Array.from({ length: 10 }, (_, k) => (
+          <span key={k} className="basket__mini">{fruit.render()}</span>
+        ))}
+      </span>
       <span className="basket__ten">10</span>
     </button>
   );

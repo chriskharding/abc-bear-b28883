@@ -697,9 +697,9 @@ button {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
-  width: 64px;
-  height: 68px;
+  gap: 2px;
+  width: 86px;
+  height: 72px;
   border-radius: 14px;
   background: #fff;
   border: 2px solid var(--cream-deep);
@@ -709,6 +709,15 @@ button {
 .basket:active { transform: scale(.9); }
 .basket__fruit { font-size: 1.5rem; line-height: 1; }
 .basket__fruit svg { width: 26px; height: 28px; }
+/* The ten-frame: 5 wide, 2 tall - ten countable fruits per basket. */
+.basket__stack {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0;
+  line-height: 1;
+}
+.basket__mini { font-size: .72rem; line-height: 1.1; }
+.basket__mini svg { width: 11px; height: 12px; display: block; }
 .basket__ten {
   font-size: .95rem;
   font-weight: bold;
