@@ -45,6 +45,9 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
   const exitingRef = useRef(false);
   const remainRef = useRef(TV_SECONDS);
   const [started, setStarted] = useState(false);
+  /** Up as soon as ANYTHING plays - a pre-roll ad must not be tappable
+   *  (a tap on an ad is a door to an advertiser). */
+  const [shielded, setShielded] = useState(false);
   const [left, setLeft] = useState(TV_SECONDS);
   const [over, setOver] = useState(false);
 
@@ -99,6 +102,21 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
     };
     endShowRef.current = endShow;
 
+    /** The SHOW is rolling (not an ad): clock starts, ticket is spent. */
+    const beginShow = () => {
+      if (startedRef.current) return;
+      startedRef.current = true;
+      setStarted(true);
+      if (!preview) onSpend(); // the ticket buys show time, not ad time
+      tick = window.setInterval(() => {
+        remainRef.current -= 1;
+        setLeft(remainRef.current);
+        if (remainRef.current <= 0) void endShowRef.current(false);
+      }, 1000);
+      saver = window.setInterval(savePos, 5000);
+    };
+
+    let adWatch: number | null = null;
     loadYouTubeApi().then((YT) => {
       if (cancelled || !hostRef.current) return;
       playerRef.current = new YT.Player(hostRef.current, {
@@ -115,26 +133,33 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
         },
         events: {
           onStateChange: (e: any) => {
-            if (e.data === YT.PlayerState.PLAYING && !startedRef.current) {
-              startedRef.current = true;
-              setStarted(true);
-              if (!preview) onSpend(); // the ticket is spent when the show starts
-              tick = window.setInterval(() => {
-                remainRef.current -= 1;
-                setLeft(remainRef.current);
-                if (remainRef.current <= 0) void endShowRef.current(false);
-              }, 1000);
-              saver = window.setInterval(savePos, 5000);
+            // Anything moving in there - ad or show - goes behind the glass.
+            if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.BUFFERING) {
+              setShielded(true);
             }
             if (e.data === YT.PlayerState.ENDED) void endShowRef.current(true);
           },
         },
       });
+      // A pre-roll ad reports PLAYING while the show's own clock sits at
+      // zero. The 5 minutes start only when the show's time MOVES - so ads
+      // never eat his tickets.
+      adWatch = window.setInterval(() => {
+        if (startedRef.current || exitingRef.current) {
+          if (adWatch !== null) { window.clearInterval(adWatch); adWatch = null; }
+          return;
+        }
+        try {
+          const p = playerRef.current;
+          if (p?.getPlayerState?.() === 1 && (p?.getCurrentTime?.() ?? 0) > 0.2) beginShow();
+        } catch { /* player mid-setup */ }
+      }, 500);
     });
 
     return () => {
       cancelled = true;
       stopTimers();
+      if (adWatch !== null) window.clearInterval(adWatch);
       savePos();
       try {
         playerRef.current?.destroy?.();
@@ -161,18 +186,26 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
             <div className="tv-player">
               <div ref={hostRef} />
             </div>
-            {started && <div className="tv-shield" aria-hidden="true" />}
-          </div>
-          {!started && <p className="prompt">Tap the ▶ to watch!</p>}
-          {started && (
-            <div className="tv-paws" aria-label={`${pawsLeft} minutes left`}>
-              {Array.from({ length: 5 }, (_, i) => (
-                <span key={i} className={`tv-paw ${i >= pawsLeft ? 'tv-paw--gone' : ''}`}>
-                  🐾
+            {(shielded || started) && <div className="tv-shield" aria-hidden="true" />}
+            {/* The clock HE can read: paws for the pre-reader, digits for
+                the kid who's learning numbers - big, on the TV itself. */}
+            {started && (
+              <div className="tv-timer" aria-label={`${pawsLeft} minutes left`}>
+                <span className="tv-timer__digits">
+                  {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
                 </span>
-              ))}
-            </div>
-          )}
+                <span className="tv-timer__paws">
+                  {Array.from({ length: 5 }, (_, i) => (
+                    <span key={i} className={`tv-paw ${i >= pawsLeft ? 'tv-paw--gone' : ''}`}>
+                      🐾
+                    </span>
+                  ))}
+                </span>
+              </div>
+            )}
+          </div>
+          {!shielded && !started && <p className="prompt">Tap the ▶ to watch!</p>}
+          {shielded && !started && <p className="prompt">Ad first… the show is coming! 📺</p>}
           {/* The parent's exit; saves the spot, costs nothing extra. */}
           <button className="quiet-btn" onClick={() => void endShowRef.current(false)}>
             all done
