@@ -1,0 +1,184 @@
+import { useEffect, useRef, useState } from 'react';
+import { Bear } from './Bear';
+import { playClip } from './audioBank';
+import {
+  tvPlaylist, tvPreviewId, tvProgress, saveTvProgress, finishTvVideo, TV_SECONDS,
+} from './tv';
+
+// The YouTube IFrame API has no bundled types; this is the sliver we touch.
+declare global {
+  interface Window {
+    YT?: any;
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
+
+let apiPromise: Promise<any> | null = null;
+function loadYouTubeApi(): Promise<any> {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  if (!apiPromise) {
+    apiPromise = new Promise((resolve) => {
+      const prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => {
+        prev?.();
+        resolve(window.YT);
+      };
+      const s = document.createElement('script');
+      s.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(s);
+    });
+  }
+  return apiPromise;
+}
+
+/** Television, not a buffet. One approved episode plays from wherever it left
+ *  off. The kid's one job is tapping YouTube's own play button - that tap has
+ *  to land inside the iframe or iOS keeps the sound off - and the moment
+ *  playback starts, an invisible shield drops over the whole player: no
+ *  pause-and-browse, no suggested videos, no up-next, nothing tappable. Five
+ *  minutes later the player is destroyed mid-sentence, the spot is saved,
+ *  and the only road back to the leopard is reading. */
+export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () => void }) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const playerRef = useRef<any>(null);
+  const startedRef = useRef(false);
+  const exitingRef = useRef(false);
+  const remainRef = useRef(TV_SECONDS);
+  const [started, setStarted] = useState(false);
+  const [left, setLeft] = useState(TV_SECONDS);
+  const [over, setOver] = useState(false);
+
+  const preview = tvPreviewId() !== null;
+  const list = tvPlaylist();
+  const { index, seconds } = preview ? { index: 0, seconds: 0 } : tvProgress();
+  const videoId = list[index];
+
+  const endShowRef = useRef<(ended: boolean) => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    if (!videoId) {
+      onExit();
+      return;
+    }
+    let cancelled = false;
+    let tick: number | null = null;
+    let saver: number | null = null;
+    const stopTimers = () => {
+      if (tick !== null) window.clearInterval(tick);
+      if (saver !== null) window.clearInterval(saver);
+      tick = null;
+      saver = null;
+    };
+
+    const savePos = () => {
+      if (preview) return;
+      try {
+        const t = playerRef.current?.getCurrentTime?.();
+        if (typeof t === 'number' && t > 1) saveTvProgress(index, Math.floor(t));
+      } catch { /* player already gone */ }
+    };
+
+    const endShow = async (ended: boolean) => {
+      if (exitingRef.current) return;
+      exitingRef.current = true;
+      stopTimers();
+      if (ended) {
+        if (!preview) finishTvVideo(index);
+      } else {
+        savePos();
+      }
+      try {
+        playerRef.current?.destroy?.();
+      } catch { /* already torn down */ }
+      playerRef.current = null;
+      if (startedRef.current) {
+        setOver(true);
+        await playClip('phrase:tv-over'); // silent until Chris records it
+      }
+      onExit();
+    };
+    endShowRef.current = endShow;
+
+    loadYouTubeApi().then((YT) => {
+      if (cancelled || !hostRef.current) return;
+      playerRef.current = new YT.Player(hostRef.current, {
+        host: 'https://www.youtube-nocookie.com',
+        videoId,
+        playerVars: {
+          playsinline: 1, // fullscreen native player would escape the shield
+          rel: 0,
+          fs: 0,
+          disablekb: 1,
+          iv_load_policy: 3,
+          // Back up a couple of seconds so the resume overlaps, never skips.
+          start: Math.max(0, seconds - 2),
+        },
+        events: {
+          onStateChange: (e: any) => {
+            if (e.data === YT.PlayerState.PLAYING && !startedRef.current) {
+              startedRef.current = true;
+              setStarted(true);
+              if (!preview) onSpend(); // the ticket is spent when the show starts
+              tick = window.setInterval(() => {
+                remainRef.current -= 1;
+                setLeft(remainRef.current);
+                if (remainRef.current <= 0) void endShowRef.current(false);
+              }, 1000);
+              saver = window.setInterval(savePos, 5000);
+            }
+            if (e.data === YT.PlayerState.ENDED) void endShowRef.current(true);
+          },
+        },
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      stopTimers();
+      savePos();
+      try {
+        playerRef.current?.destroy?.();
+      } catch { /* already torn down */ }
+      playerRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Minutes left as paw prints - time he can see, counting down in a unit a
+  // four-year-old understands: paws, not numbers.
+  const pawsLeft = Math.ceil(left / 60);
+
+  return (
+    <div className="screen screen--tv">
+      {over ? (
+        <>
+          <Bear mood="roar" size={200} />
+          <p className="prompt">TV is all done! Read to earn more!</p>
+        </>
+      ) : (
+        <>
+          <div className="tv-frame">
+            <div className="tv-player">
+              <div ref={hostRef} />
+            </div>
+            {started && <div className="tv-shield" aria-hidden="true" />}
+          </div>
+          {!started && <p className="prompt">Tap the ▶ to watch!</p>}
+          {started && (
+            <div className="tv-paws" aria-label={`${pawsLeft} minutes left`}>
+              {Array.from({ length: 5 }, (_, i) => (
+                <span key={i} className={`tv-paw ${i >= pawsLeft ? 'tv-paw--gone' : ''}`}>
+                  🐾
+                </span>
+              ))}
+            </div>
+          )}
+          {/* The parent's exit; saves the spot, costs nothing extra. */}
+          <button className="quiet-btn" onClick={() => void endShowRef.current(false)}>
+            all done
+          </button>
+        </>
+      )}
+    </div>
+  );
+}

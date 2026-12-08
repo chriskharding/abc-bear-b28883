@@ -8,14 +8,17 @@ import { FRUITS } from './fruits';
 import { recordLetterAnswer, recordSession, recordWordRead } from './stats';
 import { PICTURES } from './pictures';
 import { BlendStrip } from './BlendStrip';
+import { sustainBusyMs } from './sustain';
 import { Recorder } from './Recorder';
 import { RoarBoard } from './RoarBoard';
 import { AbcBoard } from './AbcBoard';
 import { BookShelf, BookReader } from './BookReader';
 import type { Book } from './books';
 import { ParentPage } from './ParentPage';
+import { TvScreen } from './TvScreen';
+import { tvPlaylist, tvPreviewId, tvTickets, grantTvTicket, spendTvTicket } from './tv';
 
-type Phase = 'start' | 'play' | 'done' | 'record' | 'roars' | 'abc' | 'shelf' | 'parent';
+type Phase = 'start' | 'play' | 'done' | 'record' | 'roars' | 'abc' | 'shelf' | 'parent' | 'tv';
 
 const TOKEN_KEY = 'abc-bear-roar-tokens';
 const MAX_TOKENS = 10;
@@ -84,6 +87,9 @@ export default function App() {
     setTokens(clamped);
     localStorage.setItem(TOKEN_KEY, String(clamped));
   };
+  /** Animal TV currency: one ticket, earned by finishing a session. The TV
+   *  door only exists while a ticket does - nothing to beg at otherwise. */
+  const [tvTix, setTvTix] = useState(tvTickets);
 
   const round = rounds[index];
 
@@ -190,6 +196,19 @@ export default function App() {
             unlockPlayer();
             setPhase('shelf');
           }}
+          tvReady={tvPlaylist().length > 0 && (tvPreviewId() !== null || tvTix > 0)}
+          onTv={() => {
+            wakeAudio();
+            unlockPlayer();
+            setPhase('tv');
+          }}
+        />
+      )}
+
+      {phase === 'tv' && (
+        <TvScreen
+          onSpend={() => setTvTix(spendTvTicket())}
+          onExit={() => setPhase('start')}
         />
       )}
 
@@ -252,6 +271,7 @@ export default function App() {
         <DoneScreen
           onComplete={() => {
             setTokensPersist(MAX_TOKENS);
+            setTvTix(grantTvTicket()); // a finished session earns Animal TV
             recordSession();
           }}
           onMore={() => {
@@ -287,10 +307,11 @@ function useLongPress(onLongPress: () => void, ms = 900) {
 }
 
 function StartScreen({
-  mood, onStart, onSecret, onRoars, onAbc, onBooks,
+  mood, onStart, onSecret, onRoars, onAbc, onBooks, tvReady, onTv,
 }: {
   mood: Mood; onStart: () => void; onSecret: () => void;
   onRoars: () => void; onAbc: () => void; onBooks: () => void;
+  tvReady: boolean; onTv: () => void;
 }) {
   const press = useLongPress(onSecret);
   return (
@@ -309,6 +330,13 @@ function StartScreen({
         <button className="roars-door" onClick={onBooks} aria-label="my books">
           📚
         </button>
+        {/* The TV door appears only while an earned ticket exists. */}
+        {tvReady && (
+          <button className="roars-door roars-door--tv" onClick={onTv} aria-label="animal tv">
+            📺
+            <span className="tv-ticket" aria-hidden="true">🎟️</span>
+          </button>
+        )}
       </div>
       <p className="buildtag">{__BUILD__}</p>
     </div>
@@ -495,7 +523,10 @@ function WordRound({
     setReading(true);
     setMood('think');
     recordWordRead(word);
-    await wait(220);
+    // A fast swipe banks phonemes that are still sounding out when the
+    // finger lifts - the whole word waits for the last of them, or it
+    // talks right over its own letters.
+    await wait(Math.max(260, sustainBusyMs() + 120));
     if (picture) setRevealed(true);
     await play(`word:${word}`, () => say(word, { rate: 0.75 }), 900);
     if (picture) await wait(600); // a beat to look at what he just read
@@ -772,6 +803,9 @@ function DoneScreen({
       () => say("I have so much energy now! Let's read more!", { rate: 0.9 }),
       2200,
     );
+    // Finishing a session earned a TV ticket - say so, when there's a channel
+    // to spend it on. Silent until Chris records the line.
+    if (tvPlaylist().length > 0) await playClip('phrase:tv-earned');
     setStage('again');
   };
 

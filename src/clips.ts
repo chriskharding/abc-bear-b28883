@@ -299,6 +299,20 @@ export const CLIPS: Clip[] = [
     essential: false,
   },
   {
+    id: 'phrase:tv-earned',
+    label: 'WOW! You earned Animal TV! Look for the TV!',
+    direction: 'Big excited reveal at the end of a session - he just won something rare.',
+    group: 'Animal TV',
+    essential: false,
+  },
+  {
+    id: 'phrase:tv-over',
+    label: "TV is all done! Read with me to earn more!",
+    direction: 'Warm and matter-of-fact when the 5 minutes end - not a punishment, just how TV works.',
+    group: 'Animal TV',
+    essential: false,
+  },
+  {
     id: 'phrase:eat-them',
     label: 'Great job! Now touch them to eat them!',
     direction: 'Right after he answers the math question — inviting, like dessert is served.',

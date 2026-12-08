@@ -48,7 +48,6 @@ let currentUntil = 0;         // earliest time the current sound may be replaced
 /** Every letter crossed but not yet sounded, in order. A fast swipe pushes
  *  s-i-p faster than they can play; each still gets its full moment. */
 let queue: { id: string; hold: boolean }[] = [];
-let pendingTimer: number | null = null;
 let lifted = false;           // finger is up - stop after the queue drains
 
 /** For tests and debugging: every phoneme that actually made sound, in order.
@@ -93,18 +92,26 @@ function playNow(id: string, buf: AudioBuffer, hold: boolean) {
   source = src;
   gain = g;
   currentUntil = now + MIN_SOUND_S;
-
-  // If the finger already lifted mid-queue, release once the floor is met.
-  if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; }
-  schedule();
 }
 
-function schedule() {
-  const waitMs = Math.max(0, (currentUntil - ac().currentTime) * 1000);
-  pendingTimer = window.setTimeout(async () => {
-    pendingTimer = null;
-    const next = queue.shift();
-    if (next) {
+/** ONE drain loop, ever. The old timer-based version cleared its "busy" flag
+ *  and then awaited the buffer load - a letter arriving during that await
+ *  started a second drain, and the two raced: doubled sounds, letters out of
+ *  order, worst on a phone where loads are slow. The `pumping` flag now
+ *  covers the awaits too, so a letter can only ever follow the one before. */
+let pumping = false;
+let releaseTimer: number | null = null;
+
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  try {
+    for (;;) {
+      // Every sound gets its minimum airtime before the next may start.
+      const waitMs = (currentUntil - ac().currentTime) * 1000;
+      if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
+      const next = queue.shift();
+      if (!next) break;
       const buf = await getBuffer(next.id);
       // A suspended context swallows whatever is scheduled into it - the
       // classic lost-first-letter. Wake the speakers BEFORE playing.
@@ -114,11 +121,22 @@ function schedule() {
       // Only the letter the finger is still resting on gets held - anything
       // it already swept past plays once, briefly, like real sounding-out.
       if (buf) playNow(next.id, buf, next.hold && queue.length === 0 && !lifted);
-      else if (queue.length || lifted) schedule();
-    } else if (lifted) {
-      releaseNow();
     }
-    // else: a held continuant keeps sounding until the finger moves or lifts
+  } finally {
+    pumping = false;
+  }
+  // Lifted while the queue was still draining: quiet down once the last
+  // sound has had its floor. (A held continuant with the finger still down
+  // just keeps sounding - release comes from the next move or the lift.)
+  if (lifted) scheduleRelease();
+}
+
+function scheduleRelease() {
+  if (releaseTimer !== null) window.clearTimeout(releaseTimer);
+  const waitMs = Math.max(0, (currentUntil - ac().currentTime) * 1000);
+  releaseTimer = window.setTimeout(() => {
+    releaseTimer = null;
+    if (lifted && queue.length === 0 && !pumping) releaseNow();
   }, waitMs);
 }
 
@@ -144,12 +162,18 @@ function releaseNow() {
  */
 export async function startPhoneme(id: string, hold: boolean): Promise<boolean> {
   lifted = false;
+  if (releaseTimer !== null) {
+    window.clearTimeout(releaseTimer);
+    releaseTimer = null;
+  }
   // Everything goes through the queue - even an immediately-playable letter.
   // Playing directly here raced the queue when buffers loaded at different
-  // speeds, and the FIRST letter of a word could lose to the second.
-  if (queue[queue.length - 1]?.id !== id) queue.push({ id, hold });
+  // speeds, and the FIRST letter of a word could lose to the second. No
+  // repeated-letter dedupe: e-g-g owes BOTH g's (the strip already calls
+  // this exactly once per tile crossed).
+  queue.push({ id, hold });
   if (queue.length > 8) queue.shift();
-  if (!pendingTimer) schedule();
+  void pump();
   // The caller still needs to know whether a recording exists at all.
   return (await getBuffer(id)) !== null;
 }
@@ -158,12 +182,18 @@ export async function startPhoneme(id: string, hold: boolean): Promise<boolean> 
  *  airtime, then everything goes quiet. */
 export function stopPhoneme() {
   lifted = true;
-  if (!source && queue.length === 0) return;
-  if (ac().currentTime >= currentUntil && queue.length === 0) {
-    releaseNow();
-  } else if (!pendingTimer) {
-    schedule();
-  }
+  if (pumping || queue.length) return; // the pump releases when it drains out
+  if (!source) return;
+  scheduleRelease();
+}
+
+/** How long until everything queued has sounded and the floor has passed -
+ *  so the whole-word clip can wait its turn instead of talking over the
+ *  tail of a fast swipe's phonemes. */
+export function sustainBusyMs(): number {
+  if (!source && queue.length === 0 && !pumping) return 0;
+  const rem = (currentUntil - ac().currentTime) * 1000;
+  return Math.max(0, rem) + queue.length * MIN_SOUND_S * 1000;
 }
 
 /** iOS keeps the context suspended until a real gesture resumes it. */
