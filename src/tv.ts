@@ -24,10 +24,13 @@ export const TV_PLAYLIST: string[] = [
 
 /** One ticket buys this much screen, ads included. */
 export const TV_SECONDS = 5 * 60;
-/** Tickets never pile up: watch it or it waits, but there's only ever one. */
-export const MAX_TV_TICKETS = 1;
+/** Chris's price (Dec 8): THREE finished reading sessions earn one ticket. */
+export const SESSIONS_PER_TICKET = 3;
+/** Tickets bank up to three - "earn more or watch now" is a real choice. */
+export const MAX_TV_TICKETS = 3;
 
 const TICKET_KEY = 'abc-bear-tv-tickets';
+const CYCLE_KEY = 'abc-bear-tv-cycle';
 const POS_KEY = 'abc-bear-tv-pos';
 
 /** `?tv=<videoId>` is the parent preview door: that one video, visible
@@ -54,10 +57,30 @@ export function tvTickets(): number {
   return Number.isFinite(raw) && raw >= 0 ? Math.min(raw, MAX_TV_TICKETS) : 0;
 }
 
-export function grantTvTicket(): number {
-  const n = Math.min(tvTickets() + 1, MAX_TV_TICKETS);
-  localStorage.setItem(TICKET_KEY, String(n));
-  return n;
+/** Sessions completed toward the next ticket (0..SESSIONS_PER_TICKET-1). */
+export function tvCycle(): number {
+  const raw = Number(localStorage.getItem(CYCLE_KEY));
+  return Number.isFinite(raw) && raw >= 0 ? Math.min(raw, SESSIONS_PER_TICKET) : 0;
+}
+
+/** A reading session finished. Every third one mints a ticket; progress
+ *  pauses while the ticket bank is full so no session is wasted. */
+export function recordTvSession(): { tickets: number; cycle: number; earned: boolean } {
+  const tickets = tvTickets();
+  if (!tvPlaylist().length || tickets >= MAX_TV_TICKETS) {
+    return { tickets, cycle: tvCycle(), earned: false };
+  }
+  let cycle = tvCycle() + 1;
+  let earned = false;
+  let banked = tickets;
+  if (cycle >= SESSIONS_PER_TICKET) {
+    cycle = 0;
+    banked = Math.min(tickets + 1, MAX_TV_TICKETS);
+    earned = true;
+  }
+  localStorage.setItem(CYCLE_KEY, String(cycle));
+  localStorage.setItem(TICKET_KEY, String(banked));
+  return { tickets: banked, cycle, earned };
 }
 
 export function spendTvTicket(): number {

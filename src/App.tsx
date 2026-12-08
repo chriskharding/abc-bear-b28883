@@ -17,8 +17,8 @@ import type { Book } from './books';
 import { ParentPage } from './ParentPage';
 import { TvScreen } from './TvScreen';
 import {
-  tvPlaylist, tvPreviewId, tvTickets, grantTvTicket, spendTvTicket,
-  tvIntroSeen, markTvIntroSeen,
+  tvPlaylist, tvPreviewId, tvTickets, recordTvSession, spendTvTicket,
+  tvIntroSeen, markTvIntroSeen, tvCycle, SESSIONS_PER_TICKET,
 } from './tv';
 
 type Phase = 'start' | 'play' | 'done' | 'record' | 'roars' | 'abc' | 'shelf' | 'parent' | 'tv';
@@ -306,9 +306,14 @@ export default function App() {
         <DoneScreen
           onComplete={() => {
             setTokensPersist(MAX_TOKENS);
-            setTvTix(grantTvTicket()); // a finished session earns Animal TV
             recordSession();
+            // Every third finished session mints an Animal TV ticket.
+            const tv = recordTvSession();
+            setTvTix(tv.tickets);
+            return tv;
           }}
+          tvTix={tvTix}
+          onTv={() => setPhase('tv')}
           onMore={() => {
             setRounds(buildSession());
             setIndex(0);
@@ -369,7 +374,9 @@ function StartScreen({
         {tvReady && (
           <button className="roars-door roars-door--tv" onClick={onTv} aria-label="animal tv">
             📺
-            <span className="tv-ticket" aria-hidden="true">🎟️</span>
+            <span className="tv-ticket" aria-hidden="true">
+              🎟️{tvTickets() > 1 ? `×${tvTickets()}` : ''}
+            </span>
           </button>
         )}
       </div>
@@ -634,8 +641,12 @@ function digitChoices(answer: number, step = 1): number[] {
  *  number games: count the berries, take-away, or addition. Caretaking plus
  *  arithmetic, no parting. */
 function DoneScreen({
-  words, onAgain, onMore, onComplete,
-}: { words: number; onAgain: () => void; onMore: () => void; onComplete: () => void }) {
+  words, onAgain, onMore, onComplete, tvTix, onTv,
+}: {
+  words: number; onAgain: () => void; onMore: () => void;
+  onComplete: () => { tickets: number; earned: boolean };
+  tvTix: number; onTv: () => void;
+}) {
   const [game] = useState<EndGame>(rollEndGame);
   /** Tonight's snack - Charlie's request. Sentences never name the fruit,
    *  so any recorded math line works over any of them. */
@@ -822,7 +833,8 @@ function DoneScreen({
   };
 
   const finishUp = async () => {
-    onComplete(); // session finished: roar tokens refill, stats tick
+    // Session finished: roar tokens refill, stats tick, TV cycle advances.
+    const tv = onComplete();
     setBearMood('roar');
     await playRoar();
     await play(
@@ -831,16 +843,20 @@ function DoneScreen({
       2200,
     );
     setBearMood('calm');
-    // Fed bear = energy for more reading. The gate to another session is
-    // the feeding ritual itself, not a lock.
-    await play(
-      'phrase:more',
-      () => say("I have so much energy now! Let's read more!", { rate: 0.9 }),
-      2200,
-    );
-    // Finishing a session earned a TV ticket - say so, when there's a channel
-    // to spend it on. Silent until Chris records the line.
-    if (tvPlaylist().length > 0) await playClip('phrase:tv-earned');
+    if (tv.earned) await playClip('phrase:tv-earned');
+    if (tv.tickets > 0 && tvPlaylist().length > 0) {
+      // Chris's design: the bear ASKS - earn more tickets, or watch now?
+      // Both answers are big buttons on this screen.
+      await playClip('phrase:tv-choice');
+    } else {
+      // Fed bear = energy for more reading. The gate to another session is
+      // the feeding ritual itself, not a lock.
+      await play(
+        'phrase:more',
+        () => say("I have so much energy now! Let's read more!", { rate: 0.9 }),
+        2200,
+      );
+    }
     setStage('again');
   };
 
@@ -958,7 +974,29 @@ function DoneScreen({
       {flash !== null && <div className="countdown" key={flash}>{flash}</div>}
 
       {stage === 'again' && (
-        <button className="big-btn" onClick={onMore}>READ MORE!</button>
+        <>
+          <button className="big-btn" onClick={onMore}>
+            {tvTix > 0 ? 'EARN MORE! 📚' : 'READ MORE!'}
+          </button>
+          {/* The choice the bear just offered out loud: watch now. */}
+          {tvTix > 0 && tvPlaylist().length > 0 && (
+            <button className="big-btn big-btn--tv" onClick={onTv}>
+              WATCH TV! 📺
+              {tvTix > 1 && <span className="tv-count">×{tvTix}</span>}
+            </button>
+          )}
+          {/* Ticket stubs: how close the next ticket is. Fills left to right,
+              one stub per finished session - visible progress, no reading. */}
+          {tvPlaylist().length > 0 && tvTix === 0 && (
+            <div className="tv-stubs" aria-label="ticket progress">
+              {Array.from({ length: SESSIONS_PER_TICKET }, (_, i) => (
+                <span key={i} className={`tv-stub ${i < tvCycle() ? 'tv-stub--got' : ''}`}>
+                  🎟️
+                </span>
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       {/* Small and dull on purpose - restarting from the very top, with the

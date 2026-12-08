@@ -313,6 +313,13 @@ export const CLIPS: Clip[] = [
     essential: false,
   },
   {
+    id: 'phrase:tv-choice',
+    label: 'Do you want to earn more Animal TV tickets, or watch now?',
+    direction: 'A real choice, offered warmly - both answers are good answers.',
+    group: 'Animal TV',
+    essential: false,
+  },
+  {
     id: 'phrase:tv-earned',
     label: 'WOW! You earned Animal TV! Look for the TV!',
     direction: 'Big excited reveal at the end of a session - he just won something rare.',

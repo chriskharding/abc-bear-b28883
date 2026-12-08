@@ -196,7 +196,26 @@ export function sustainBusyMs(): number {
   return Math.max(0, rem) + queue.length * MIN_SOUND_S * 1000;
 }
 
-/** iOS keeps the context suspended until a real gesture resumes it. */
+/** iOS keeps the context suspended until a real gesture resumes it. And a
+ *  silent keep-alive loop holds the audio session open: without it, iOS
+ *  re-routes audio every time the app switches from a voice clip to the
+ *  letter sounds, and the route change swallows the first ~150ms - which is
+ *  exactly one first letter on a fast slide. */
+let keepAlive: AudioBufferSourceNode | null = null;
+
 export function wakeSustain() {
-  if (ac().state === 'suspended') void ac().resume();
+  if (ac().state !== 'running') void ac().resume();
+  if (!keepAlive) {
+    try {
+      const buf = ac().createBuffer(1, Math.floor(ac().sampleRate / 10), ac().sampleRate);
+      const src = ac().createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const g = ac().createGain();
+      g.gain.value = 0;
+      src.connect(g).connect(ac().destination);
+      src.start();
+      keepAlive = src;
+    } catch { /* keep-alive is best-effort */ }
+  }
 }
