@@ -9,20 +9,20 @@ const KEY = 'roar-with-us';
 
 export const cloudEnabled = () => BASE !== '';
 
-let cloudIds: string[] | null = null;
+let cloudIds: Promise<string[]> | null = null;
 
-/** Ids of roars the cloud holds. Cached per page load; refreshed after an
- *  upload. Errors mean "none" - the library just shows local roars. */
-export async function listCloudRoars(): Promise<string[]> {
-  if (!cloudEnabled()) return [];
-  if (cloudIds) return cloudIds;
-  try {
-    const res = await fetch(`${BASE}/roars`);
-    cloudIds = res.ok ? await res.json() : [];
-  } catch {
-    cloudIds = [];
+/** Ids of roars the cloud holds. The PROMISE is cached, not the result -
+ *  twenty concurrent hasCloudRoar checks used to fire twenty list fetches
+ *  before the first one landed. Refreshed after an upload. Errors mean
+ *  "none" - the library just shows local roars. */
+export function listCloudRoars(): Promise<string[]> {
+  if (!cloudEnabled()) return Promise.resolve([]);
+  if (!cloudIds) {
+    cloudIds = fetch(`${BASE}/roars`)
+      .then((res) => (res.ok ? res.json() : []))
+      .catch(() => []);
   }
-  return cloudIds ?? [];
+  return cloudIds;
 }
 
 export const cloudUrlFor = (id: string) => `${BASE}/roar/${encodeURIComponent(id)}`;
@@ -41,5 +41,7 @@ export async function uploadRoar(id: string, blob: Blob): Promise<void> {
       body: blob,
     });
     cloudIds = null; // next list sees the new roar
+    const { bustRoarPool } = await import('./audioBank');
+    bustRoarPool();
   } catch { /* offline is fine; the roar still lives on this device */ }
 }

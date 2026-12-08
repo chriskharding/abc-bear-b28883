@@ -32,12 +32,25 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
   });
 }
 
-export const putClip = (id: string, blob: Blob) =>
+const putClipRaw = (id: string, blob: Blob) =>
   tx<void>('readwrite', (s) => s.put(blob, id));
+
+/** Saving or deleting a roar invalidates the cached roar pool (and the
+ *  cached url for that id) so the boards see the change immediately. */
+export const putClip = async (id: string, blob: Blob) => {
+  await putClipRaw(id, blob);
+  forget(id);
+  if (id.startsWith('sfx:roar:')) bustRoarPool();
+};
 
 export const getClip = (id: string) => tx<Blob | undefined>('readonly', (s) => s.get(id));
 
-export const deleteClip = (id: string) => tx<void>('readwrite', (s) => s.delete(id));
+export const deleteClip = async (id: string) => {
+  await tx<void>('readwrite', (s) => s.delete(id));
+  forget(id);
+  missingFiles.delete(id);
+  if (id.startsWith('sfx:roar:')) bustRoarPool();
+};
 
 export const recordedIds = () => tx<string[]>('readonly', (s) => s.getAllKeys() as IDBRequest);
 
@@ -159,25 +172,23 @@ export const hasClip = async (id: string) => (await urlFor(id)) !== null;
  *  and any number of guest roars (sfx:roar:extra:N - mommy bear, grandma
  *  bear, friends). Guests are discovered, not declared, so the pool grows the
  *  moment someone records one. */
-export async function listRoarIds(): Promise<string[]> {
+async function fetchRoarPool(): Promise<string[]> {
   const pool: string[] = [];
-  for (const id of ROAR_IDS) {
-    if (await hasClip(id)) pool.push(id);
-  }
-  // Named collection slots (mommy bear, grandma bear, ...).
-  for (const s of ROAR_SLOTS) {
-    if (!pool.includes(s.id) && await hasClip(s.id)) pool.push(s.id);
-  }
-  // Scan guest slots until the trail goes cold; gaps from deletions are fine.
-  let misses = 0;
-  for (let n = 1; n <= 50 && misses < 3; n++) {
-    const id = `sfx:roar:extra:${n}`;
-    if (await hasClip(id)) {
-      pool.push(id);
-      misses = 0;
-    } else {
-      misses++;
-    }
+  // All the known ids at once - sequential awaits here meant ~25 network
+  // round trips in single file, billed right between "I CAN READ!" and the
+  // roar. In parallel it's one volley.
+  const base = [...ROAR_IDS, ...ROAR_SLOTS.map((s) => s.id)];
+  const have = await Promise.all(base.map((id) => hasClip(id)));
+  base.forEach((id, i) => {
+    if (have[i] && !pool.includes(id)) pool.push(id);
+  });
+  // Guest slots in waves of 8; a wave with no hits ends the scan (gaps from
+  // deletions inside a wave are fine).
+  for (let start = 1; start <= 49; start += 8) {
+    const ids = Array.from({ length: 8 }, (_, k) => `sfx:roar:extra:${start + k}`);
+    const hits = await Promise.all(ids.map((id) => hasClip(id)));
+    ids.forEach((id, i) => { if (hits[i]) pool.push(id); });
+    if (!hits.some(Boolean)) break;
   }
   // Roars the family recorded on other devices, via the cloud.
   const { listCloudRoars } = await import('./roarCloud');
@@ -185,6 +196,37 @@ export async function listRoarIds(): Promise<string[]> {
     if (!pool.includes(id)) pool.push(id);
   }
   return pool;
+}
+
+// The pool is cached and refreshed in the background (stale-while-revalidate)
+// so playRoar never waits on the network once the app has warmed up - App
+// warms it at mount, long before the start ritual needs a roar.
+let roarPool: string[] | null = null;
+let roarPoolAt = 0;
+let roarRefresh: Promise<string[]> | null = null;
+
+/** A roar was just recorded or deleted on THIS device - the next list must
+ *  actually look again, not serve the cached pool. */
+export function bustRoarPool() {
+  roarPool = null;
+  roarPoolAt = 0;
+}
+
+export async function listRoarIds(): Promise<string[]> {
+  const stale = Date.now() - roarPoolAt > 60_000;
+  if (stale && !roarRefresh) {
+    roarRefresh = fetchRoarPool()
+      .then((p) => {
+        roarPool = p;
+        roarPoolAt = Date.now();
+        return p;
+      })
+      .catch(() => roarPool ?? [])
+      .finally(() => { roarRefresh = null; });
+  }
+  // A cached pool answers immediately (refresh rides along in the background);
+  // only the very first call of a page load actually waits.
+  return roarPool ?? roarRefresh!;
 }
 
 export function stopAll() {

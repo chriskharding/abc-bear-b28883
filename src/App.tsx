@@ -96,6 +96,13 @@ export default function App() {
    *  door only exists while a ticket does - nothing to beg at otherwise. */
   const [tvTix, setTvTix] = useState(tvTickets);
 
+  // Warm the roar pool the moment the app opens: the ~25 clip checks and
+  // the cloud list all happen here, in parallel, while he's still looking at
+  // the start screen - NOT between "I CAN READ!" and the roar.
+  useEffect(() => {
+    void listRoarIds();
+  }, []);
+
   const round = rounds[index];
 
   /** One roar, then move on. Everything good that happens goes through here.

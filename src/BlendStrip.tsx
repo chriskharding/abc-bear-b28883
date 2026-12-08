@@ -81,9 +81,22 @@ export function BlendStrip({
     }
     touched.current = true;
 
-    // Sound follows the READING, not the finger: only the next-expected
-    // letter speaks. A little finger landing mid-word gets quiet and the
-    // glowing first tile as the cue - never the middle sound first.
+    // Scrubbing BACK over letters he has already earned replays them -
+    // rubbing s…a…t back and forth to re-hear the blend is studying, and
+    // it never moves the frontier. (Sight words stay silent as always.)
+    if (i < progressRef.current) {
+      if (!silent) {
+        const sound = soundFor(letters[i]);
+        const ok = await startPhoneme(phonemeClipFor(letters[i]), sound.continuant);
+        if (!ok) say(sound.say, { rate: 0.6 });
+      }
+      return;
+    }
+
+    // Forward of that, sound follows the READING, not the finger: only the
+    // next-expected letter speaks. A little finger landing mid-word gets
+    // quiet and the glowing first tile as the cue - never the middle sound
+    // first.
     if (i !== progressRef.current) return;
     // Claim the slot BEFORE any await: during a fast sweep the next letter's
     // enter() fires while this one is still loading audio, and checking a
