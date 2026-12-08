@@ -189,6 +189,13 @@ export const CLIPS: Clip[] = [
     group: 'Phrases',
     essential: true,
   },
+  {
+    id: 'phrase:start-at-beginning',
+    label: 'Start at the beginning of the word!',
+    direction: 'Helpful pointing, not scolding - his finger just landed mid-word and needs redirecting to the first letter.',
+    group: 'Phrases',
+    essential: true,
+  },
   // Charlie's rule: the bear NEVER says goodbye - and no goodnights either.
   // The session ends with a job: the bear is worn out, and the kid feeds him
   // blueberries to perk him up, counting each one. Caretaking, not parting.

@@ -52,6 +52,9 @@ export function BlendStrip({
   const progressRef = useRef(0);
   /** Did this drag actually land on any letter? Gates the try-again nudge. */
   const touched = useRef(false);
+  /** Mid-word start coaching: once per drag, and never machine-gunned. */
+  const nudged = useRef(false);
+  const lastNudge = useRef(0);
 
   useEffect(() => {
     preload(letters.map(phonemeClipFor));
@@ -95,9 +98,16 @@ export function BlendStrip({
 
     // Forward of that, sound follows the READING, not the finger: only the
     // next-expected letter speaks. A little finger landing mid-word gets
-    // quiet and the glowing first tile as the cue - never the middle sound
-    // first.
-    if (i !== progressRef.current) return;
+    // the glowing first tile as the cue - and the bear SAYS it (Chris's
+    // ask: silence read as a broken app), once per touch.
+    if (i !== progressRef.current) {
+      if (!nudged.current && Date.now() - lastNudge.current > 2500) {
+        nudged.current = true;
+        lastNudge.current = Date.now();
+        void playClip('phrase:start-at-beginning');
+      }
+      return;
+    }
     // Claim the slot BEFORE any await: during a fast sweep the next letter's
     // enter() fires while this one is still loading audio, and checking a
     // stale progress value made it bail - dead letters mid-word.
@@ -145,6 +155,7 @@ export function BlendStrip({
     } catch { /* keep going uncaptured */ }
     setDragging(true);
     lastIdx.current = null;
+    nudged.current = false;
     sweepTo(letterAt(e.clientX));
   };
 
