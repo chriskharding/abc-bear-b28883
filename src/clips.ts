@@ -320,6 +320,20 @@ export const CLIPS: Clip[] = [
     essential: false,
   },
   {
+    id: 'phrase:tv-progress-start',
+    label: 'Do 3 lessons to get an Animal TV ticket!',
+    direction: 'After his first lesson of the cycle - pitch the deal, upbeat.',
+    group: 'Animal TV',
+    essential: false,
+  },
+  {
+    id: 'phrase:tv-progress-one',
+    label: 'One more lesson to get your Animal TV ticket!',
+    direction: 'After his second lesson - the home stretch, build excitement.',
+    group: 'Animal TV',
+    essential: false,
+  },
+  {
     id: 'phrase:tv-no-tickets',
     label: "You don't have enough TV tickets! Earn some now!",
     direction: 'Cheerful, not scolding - an invitation to go read, not a door slammed.',

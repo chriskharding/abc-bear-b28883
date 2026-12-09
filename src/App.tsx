@@ -662,7 +662,7 @@ function DoneScreen({
   words, onAgain, onMore, onComplete, tvTix, onTv,
 }: {
   words: number; onAgain: () => void; onMore: () => void;
-  onComplete: () => { tickets: number; earned: boolean };
+  onComplete: () => { tickets: number; cycle: number; earned: boolean };
   tvTix: number; onTv: () => void;
 }) {
   const [game] = useState<EndGame>(rollEndGame);
@@ -866,6 +866,10 @@ function DoneScreen({
       // Chris's design: the bear ASKS - earn more tickets, or watch now?
       // Both answers are big buttons on this screen.
       await playClip('phrase:tv-choice');
+    } else if (tvPlaylist().length > 0 && tv.cycle > 0) {
+      // No ticket yet: the bear counts him toward it, out loud - the deal
+      // after lesson one, the home stretch after lesson two.
+      await playClip(tv.cycle >= 2 ? 'phrase:tv-progress-one' : 'phrase:tv-progress-start');
     } else {
       // Fed bear = energy for more reading. The gate to another session is
       // the feeding ritual itself, not a lock.
