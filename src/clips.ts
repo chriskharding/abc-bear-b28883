@@ -320,6 +320,13 @@ export const CLIPS: Clip[] = [
     essential: false,
   },
   {
+    id: 'phrase:tv-no-tickets',
+    label: "You don't have enough TV tickets! Earn some now!",
+    direction: 'Cheerful, not scolding - an invitation to go read, not a door slammed.',
+    group: 'Animal TV',
+    essential: false,
+  },
+  {
     id: 'phrase:tv-earned',
     label: 'WOW! You earned Animal TV! Look for the TV!',
     direction: 'Big excited reveal at the end of a session - he just won something rare.',
@@ -581,3 +588,35 @@ for (const s of ROAR_SLOTS) {
 export const ESSENTIAL_COUNT = CLIPS.filter((c) => c.essential).length;
 
 export const clipById = (id: string) => CLIPS.find((c) => c.id === id);
+
+// Long holds: a REAL 2-3 second take of each stretchable sound. While his
+// finger rests on a letter the engine plays this instead of looping the
+// short clip - a loop pulses; a real held breath doesn't.
+for (const h of [
+  { id: 'a', eg: 'aaaa as in apple' },
+  { id: 'e', eg: 'eeee as in egg' },
+  { id: 'i', eg: 'iiii as in igloo' },
+  { id: 'o', eg: 'oooo as in octopus' },
+  { id: 'u', eg: 'uuuu as in up' },
+  { id: 'f', eg: 'ffff' },
+  { id: 'l', eg: 'llll' },
+  { id: 'm', eg: 'mmmm' },
+  { id: 'n', eg: 'nnnn' },
+  { id: 'r', eg: 'rrrr' },
+  { id: 's', eg: 'ssss' },
+  { id: 'v', eg: 'vvvv' },
+  { id: 'z', eg: 'zzzz' },
+  { id: 'w', eg: 'wwww' },
+  { id: 'y', eg: 'yyyy' },
+  { id: 'sh', eg: 'shhhh' },
+  { id: 'th', eg: 'thhhh (as in bath)' },
+  { id: 'ng', eg: 'nnng (as in ring)' },
+]) {
+  CLIPS.push({
+    id: `hold:${h.id}`,
+    label: `hold ${h.id} — ${h.eg}`,
+    direction: 'One long steady sound, 2-3 seconds, no pulses or restarts - like air slowly leaving a balloon. Used while his finger rests on the letter.',
+    group: 'Long holds',
+    essential: false,
+  });
+}

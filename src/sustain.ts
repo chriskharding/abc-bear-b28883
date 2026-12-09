@@ -73,8 +73,9 @@ function playNow(id: string, buf: AudioBuffer, hold: boolean) {
   src.buffer = buf;
 
   // Loop the middle rather than the whole clip: the attack and the tail-off
-  // would otherwise repeat as an audible pulse instead of a held note.
-  if (hold && buf.duration > 0.25) {
+  // would otherwise repeat as an audible pulse instead of a held note. A
+  // long take (a real recorded hold) plays straight through, no loop.
+  if (hold && buf.duration > 0.25 && buf.duration < 1.2) {
     src.loop = true;
     src.loopStart = buf.duration * 0.35;
     src.loopEnd = buf.duration * 0.8;
@@ -85,9 +86,9 @@ function playNow(id: string, buf: AudioBuffer, hold: boolean) {
   g.gain.linearRampToValueAtTime(1, now + FADE_S);
   src.connect(g).connect(ac().destination);
   src.start(now);
-  // A non-looping stop ends on its own; a hold gets released by whatever
-  // comes next (or the lift).
-  if (!(hold && buf.duration > 0.25)) src.stop(now + buf.duration);
+  // Anything non-looping ends on its own (a long held take included); a
+  // looping hold gets released by whatever comes next, or the lift.
+  if (!src.loop) src.stop(now + buf.duration);
 
   source = src;
   gain = g;
@@ -100,6 +101,9 @@ function playNow(id: string, buf: AudioBuffer, hold: boolean) {
  *  order, worst on a phone where loads are slow. The `pumping` flag now
  *  covers the awaits too, so a letter can only ever follow the one before. */
 let pumping = false;
+/** True while pump() awaits a buffer from the network - the queue looks
+ *  empty then, but a sound IS still owed. busy-time must count it. */
+let loading = false;
 let releaseTimer: number | null = null;
 
 async function pump() {
@@ -112,7 +116,17 @@ async function pump() {
       if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
       const next = queue.shift();
       if (!next) break;
-      const buf = await getBuffer(next.id);
+      loading = true;
+      let buf = await getBuffer(next.id);
+      // A finger at rest gets the REAL held take when Chris recorded one -
+      // a 2-3s steady breath - instead of looping the short clip. The loop
+      // pulses; a real breath doesn't. (Misses are cached: one lookup ever.)
+      const wantHold = next.hold && queue.length === 0 && !lifted;
+      if (wantHold && buf && next.id.startsWith('phoneme:')) {
+        const long = await getBuffer(`hold:${next.id.slice('phoneme:'.length)}`);
+        if (long) buf = long;
+      }
+      loading = false;
       // A suspended context swallows whatever is scheduled into it - the
       // classic lost-first-letter. Wake the speakers BEFORE playing.
       if (ac().state !== 'running') {
@@ -120,10 +134,11 @@ async function pump() {
       }
       // Only the letter the finger is still resting on gets held - anything
       // it already swept past plays once, briefly, like real sounding-out.
-      if (buf) playNow(next.id, buf, next.hold && queue.length === 0 && !lifted);
+      if (buf) playNow(next.id, buf, wantHold);
     }
   } finally {
     pumping = false;
+    loading = false;
   }
   // Lifted while the queue was still draining: quiet down once the last
   // sound has had its floor. (A held continuant with the finger still down
@@ -193,7 +208,19 @@ export function stopPhoneme() {
 export function sustainBusyMs(): number {
   if (!source && queue.length === 0 && !pumping) return 0;
   const rem = (currentUntil - ac().currentTime) * 1000;
-  return Math.max(0, rem) + queue.length * MIN_SOUND_S * 1000;
+  return Math.max(0, rem) + (queue.length + (loading ? 1 : 0)) * MIN_SOUND_S * 1000;
+}
+
+/** Wait until every queued/loading letter sound has actually finished.
+ *  A one-shot busy estimate lies while a buffer is mid-download (the last
+ *  letter of a fast slide on a cold cache) - so poll until truly quiet. */
+export async function sustainQuiet(maxMs = 3000): Promise<void> {
+  const t0 = performance.now();
+  for (;;) {
+    const busy = sustainBusyMs();
+    if (busy <= 0 || performance.now() - t0 > maxMs) return;
+    await new Promise((r) => setTimeout(r, Math.min(busy + 40, 150)));
+  }
 }
 
 /** iOS keeps the context suspended until a real gesture resumes it. And a

@@ -108,17 +108,51 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
     };
     endShowRef.current = endShow;
 
+    /** Sound on only while HIS show is on - ads play silent. */
+    let muted = false;
+    const setMute = (on: boolean) => {
+      if (on === muted) return;
+      muted = on;
+      try {
+        const p = playerRef.current;
+        if (on) p?.mute?.(); else p?.unMute?.();
+      } catch { /* player mid-setup */ }
+    };
+
     /** The SHOW is rolling (not an ad): clock starts, ticket is spent. */
     const beginShow = () => {
       if (startedRef.current) return;
       startedRef.current = true;
       setStarted(true);
-      setSkipable(false); // show rolling: the glass seals up for good
+      setSkipable(false); // show rolling: the glass seals up
+      setMute(false);
       if (!preview) onSpend(); // the ticket buys show time, not ad time
+      // Mid-roll ads freeze the show's own clock, so each second only
+      // counts if the show actually moved: ads mute themselves, pause the
+      // countdown, and after ~6s open the skip hole - same as pre-rolls.
+      let lastT = -1;
+      let frozen = 0;
       tick = window.setInterval(() => {
-        remainRef.current -= 1;
-        setLeft(remainRef.current);
-        if (remainRef.current <= 0) void endShowRef.current(false);
+        let t = -1;
+        let playing = false;
+        try {
+          t = playerRef.current?.getCurrentTime?.() ?? -1;
+          playing = playerRef.current?.getPlayerState?.() === 1;
+        } catch { /* ignore */ }
+        const advanced = t < 0 || lastT < 0 || Math.abs(t - lastT) > 0.25;
+        lastT = t;
+        if (advanced) {
+          frozen = 0;
+          setMute(false);
+          setSkipable(false);
+          remainRef.current -= 1;
+          setLeft(remainRef.current);
+          if (remainRef.current <= 0) void endShowRef.current(false);
+        } else if (playing) {
+          frozen += 1;
+          setMute(true);
+          if (frozen >= 6) setSkipable(true);
+        }
       }, 1000);
       saver = window.setInterval(savePos, 5000);
     };
@@ -163,8 +197,9 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
           if (playing && t > 0.2) {
             beginShow();
           } else if (playing) {
-            // An ad is rolling. After ~6s its Skip button exists
-            // (bottom-right), so the shield opens a hole there.
+            // An ad is rolling: silence it, and after ~6s its Skip button
+            // exists (bottom-right), so the shield opens a hole there.
+            setMute(true);
             adTicksRef.current += 1;
             if (adTicksRef.current >= 12) setSkipable(true);
           }
@@ -202,7 +237,7 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
             <div className="tv-player">
               <div ref={hostRef} />
             </div>
-            {(shielded || started) && (!skipable || started ? (
+            {(shielded || started) && (!skipable ? (
               <div className="tv-shield" aria-hidden="true" />
             ) : (
               /* Ad with a Skip button on screen: glass everywhere EXCEPT

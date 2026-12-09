@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bear, type Mood } from './Bear';
 import { BOOKS, TRICKY_WORDS, pageClipId, titleClipId, type Book } from './books';
 import { playClip } from './audioBank';
-import { sustainBusyMs } from './sustain';
+import { sustainQuiet } from './sustain';
 import { recordBookFinished, loadStats } from './stats';
 import { BlendStrip } from './BlendStrip';
 
@@ -85,7 +85,8 @@ export function BookReader({
     // Sight words already said themselves when the slide began.
     if (!TRICKY_WORDS.includes(clean(words[idx]))) {
       // Let a fast swipe's queued phonemes finish sounding first.
-      await new Promise((r) => setTimeout(r, Math.max(200, sustainBusyMs() + 120)));
+      await new Promise((r) => setTimeout(r, 150));
+      await sustainQuiet();
       await playClip(wordId(words[idx]));
     }
     const next = new Set(done).add(idx);

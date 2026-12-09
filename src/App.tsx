@@ -8,7 +8,7 @@ import { FRUITS } from './fruits';
 import { recordLetterAnswer, recordSession, recordWordRead } from './stats';
 import { PICTURES } from './pictures';
 import { BlendStrip } from './BlendStrip';
-import { sustainBusyMs } from './sustain';
+import { sustainQuiet } from './sustain';
 import { Recorder } from './Recorder';
 import { RoarBoard } from './RoarBoard';
 import { AbcBoard } from './AbcBoard';
@@ -220,11 +220,18 @@ export default function App() {
             unlockPlayer();
             setPhase('shelf');
           }}
-          tvReady={tvPlaylist().length > 0 && (tvPreviewId() !== null || tvTix > 0)}
+          tvReady={tvPlaylist().length > 0}
           onTv={() => {
             wakeAudio();
             unlockPlayer();
-            setPhase('tv');
+            if (tvPreviewId() !== null || tvTickets() > 0) {
+              setPhase('tv');
+              return;
+            }
+            // No ticket: the bear says so, and reading starts right away -
+            // tapping the TV with empty pockets IS asking how to earn it.
+            void playClip('phrase:tv-no-tickets');
+            void begin();
           }}
         />
       )}
@@ -370,13 +377,20 @@ function StartScreen({
         <button className="roars-door" onClick={onBooks} aria-label="my books">
           📚
         </button>
-        {/* The TV door appears only while an earned ticket exists. */}
+        {/* The TV door is always there - what changes is the pocket: earned
+            tickets, or progress toward the next one. */}
         {tvReady && (
           <button className="roars-door roars-door--tv" onClick={onTv} aria-label="animal tv">
             📺
-            <span className="tv-ticket" aria-hidden="true">
-              🎟️{tvTickets() > 1 ? `×${tvTickets()}` : ''}
-            </span>
+            {tvTickets() > 0 ? (
+              <span className="tv-ticket" aria-hidden="true">
+                🎟️{tvTickets() > 1 ? `×${tvTickets()}` : ''}
+              </span>
+            ) : (
+              <span className="tv-ticket tv-ticket--none" aria-hidden="true">
+                {tvCycle()}/{SESSIONS_PER_TICKET}
+              </span>
+            )}
           </button>
         )}
       </div>
@@ -568,7 +582,8 @@ function WordRound({
     // A fast swipe banks phonemes that are still sounding out when the
     // finger lifts - the whole word waits for the last of them, or it
     // talks right over its own letters.
-    await wait(Math.max(260, sustainBusyMs() + 120));
+    await wait(180);
+    await sustainQuiet();
     if (picture) setRevealed(true);
     await play(`word:${word}`, () => say(word, { rate: 0.75 }), 900);
     if (picture) await wait(600); // a beat to look at what he just read
