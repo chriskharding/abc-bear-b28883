@@ -21,6 +21,7 @@ type View = 'library' | 'mic' | 'card';
 
 export function Recorder({ onExit }: { onExit: () => void }) {
   const [view, setView] = useState<View>('library');
+  const [q, setQ] = useState('');
   const [micOn, setMicOn] = useState(false);
   const [index, setIndex] = useState(0);
   /** Ids with audio available anywhere - local recording or shipped file. */
@@ -319,6 +320,17 @@ export function Recorder({ onExit }: { onExit: () => void }) {
 
   if (view === 'library') {
     const groups = [...new Set(allClips.map((c) => c.group))];
+    // 600+ lines is too many to scroll - a search box finds the one row.
+    const ql = q.trim().toLowerCase();
+    const hits = ql
+      ? allClips
+          .map((c, i) => ({ c, i }))
+          .filter(({ c }) =>
+            c.label.toLowerCase().includes(ql) ||
+            (c.direction ?? '').toLowerCase().includes(ql) ||
+            c.id.toLowerCase().includes(ql) ||
+            c.group.toLowerCase().includes(ql))
+      : null;
     return (
       <div className="screen rec rec--lib">
         <div className="rec__top">
@@ -340,10 +352,35 @@ export function Recorder({ onExit }: { onExit: () => void }) {
           </button>
         </div>
 
+        <input
+          className="lib__search"
+          type="search"
+          placeholder="🔍 search a line… (try: tickets)"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+
         <div className="lib">
+          {hits && (
+            <div>
+              <p className="lib__group">{hits.length} match{hits.length === 1 ? '' : 'es'}</p>
+              {hits.map(({ c, i }) => (
+                <div key={`hit-${c.id}`} className="lib__row">
+                  <span className={`lib__dot ${hasAudio(c.id) ? 'lib__dot--have' : 'lib__dot--missing'}`} />
+                  <span className="lib__label" title={c.direction}>{c.label}</span>
+                  <button className="lib__act" disabled={!hasAudio(c.id)} onClick={() => playClip(c.id)}>
+                    ▶
+                  </button>
+                  <button className="lib__act" onClick={() => goRecord(i)}>
+                    {hasAudio(c.id) ? '↻' : '●'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           {/* Everything unrecorded, gathered in one place so nothing has to
               be hunted for across sections. */}
-          {allClips.some((c) => !hasAudio(c.id)) && (
+          {!hits && allClips.some((c) => !hasAudio(c.id)) && (
             <div>
               <p className="lib__group lib__group--todo">
                 still needed ({allClips.filter((c) => !hasAudio(c.id)).length})
@@ -357,7 +394,7 @@ export function Recorder({ onExit }: { onExit: () => void }) {
               ))}
             </div>
           )}
-          {groups.map((g) => (
+          {!hits && groups.map((g) => (
             <div key={g}>
               <p className="lib__group">{g}</p>
               {allClips.map((c, i) => c.group !== g ? null : (

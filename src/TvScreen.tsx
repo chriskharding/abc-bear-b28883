@@ -48,6 +48,12 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
   /** Up as soon as ANYTHING plays - a pre-roll ad must not be tappable
    *  (a tap on an ad is a door to an advertiser). */
   const [shielded, setShielded] = useState(false);
+  /** True once an ad has played long enough for YouTube's Skip button to
+   *  exist (it appears after ~5s, always bottom-right). While true, the
+   *  shield keeps a hole over that one corner so SKIP is the only thing
+   *  in the whole frame a finger can reach. */
+  const [skipable, setSkipable] = useState(false);
+  const adTicksRef = useRef(0);
   const [left, setLeft] = useState(TV_SECONDS);
   const [over, setOver] = useState(false);
 
@@ -107,6 +113,7 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
       if (startedRef.current) return;
       startedRef.current = true;
       setStarted(true);
+      setSkipable(false); // show rolling: the glass seals up for good
       if (!preview) onSpend(); // the ticket buys show time, not ad time
       tick = window.setInterval(() => {
         remainRef.current -= 1;
@@ -151,7 +158,16 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
         }
         try {
           const p = playerRef.current;
-          if (p?.getPlayerState?.() === 1 && (p?.getCurrentTime?.() ?? 0) > 0.2) beginShow();
+          const playing = p?.getPlayerState?.() === 1;
+          const t = p?.getCurrentTime?.() ?? 0;
+          if (playing && t > 0.2) {
+            beginShow();
+          } else if (playing) {
+            // An ad is rolling. After ~6s its Skip button exists
+            // (bottom-right), so the shield opens a hole there.
+            adTicksRef.current += 1;
+            if (adTicksRef.current >= 12) setSkipable(true);
+          }
         } catch { /* player mid-setup */ }
       }, 500);
     });
@@ -186,7 +202,19 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
             <div className="tv-player">
               <div ref={hostRef} />
             </div>
-            {(shielded || started) && <div className="tv-shield" aria-hidden="true" />}
+            {(shielded || started) && (!skipable || started ? (
+              <div className="tv-shield" aria-hidden="true" />
+            ) : (
+              /* Ad with a Skip button on screen: glass everywhere EXCEPT
+                 the bottom-right corner where Skip lives, so Skip is the
+                 only thing in the frame a finger can land on. */
+              <div aria-hidden="true">
+                <div className="tv-shield tv-shield--top" />
+                <div className="tv-shield tv-shield--left" />
+                <div className="tv-shield tv-shield--under" />
+                <span className="tv-skip-finger">👆</span>
+              </div>
+            ))}
             {/* The clock HE can read: paws for the pre-reader, digits for
                 the kid who's learning numbers - big, on the TV itself. */}
             {started && (
@@ -205,7 +233,11 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
             )}
           </div>
           {!shielded && !started && <p className="prompt">Tap the ▶ to watch!</p>}
-          {shielded && !started && <p className="prompt">Ad first… the show is coming! 📺</p>}
+          {shielded && !started && (
+            <p className="prompt">
+              {skipable ? 'Tap SKIP! ⏭' : 'Ad first… the show is coming! 📺'}
+            </p>
+          )}
           {/* The parent's exit; saves the spot, costs nothing extra. */}
           <button className="quiet-btn" onClick={() => void endShowRef.current(false)}>
             all done
