@@ -606,8 +606,7 @@ for (const h of [
   { id: 's', eg: 'ssss' },
   { id: 'v', eg: 'vvvv' },
   { id: 'z', eg: 'zzzz' },
-  { id: 'w', eg: 'wwww' },
-  { id: 'y', eg: 'yyyy' },
+  // no w or y: glides can't be held - frozen, they collapse into uuuu/iiii
   { id: 'sh', eg: 'shhhh' },
   { id: 'th', eg: 'thhhh (as in bath)' },
   { id: 'ng', eg: 'nnng (as in ring)' },
@@ -615,7 +614,7 @@ for (const h of [
   CLIPS.push({
     id: `hold:${h.id}`,
     label: `hold ${h.id} — ${h.eg}`,
-    direction: 'One long steady sound, 2-3 seconds, no pulses or restarts - like air slowly leaving a balloon. Used while his finger rests on the letter.',
+    direction: 'One long steady sound, 2-3 seconds, no pulses or restarts. Freeze your mouth mid-sound and just push air - if it drifts into "uhhh", skip it and the loop stays. Used while his finger rests on the letter.',
     group: 'Long holds',
     essential: false,
   });
