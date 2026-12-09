@@ -252,3 +252,22 @@ export function wakeSustain() {
     } catch { /* keep-alive is best-effort */ }
   }
 }
+
+/** One-shot voice line straight through the Web Audio context. The keep-alive
+ *  loop holds the context open, so this can still speak minutes after the
+ *  last tap - exactly where iOS vetoes a fresh HTMLAudio play() (the silent
+ *  end-of-TV bug). */
+export async function playOnce(id: string): Promise<boolean> {
+  const buf = await getBuffer(id);
+  if (!buf) return false;
+  if (ac().state !== 'running') {
+    try { await ac().resume(); } catch { /* keep checking below */ }
+  }
+  if (ac().state !== 'running') return false;
+  const src = ac().createBufferSource();
+  src.buffer = buf;
+  src.connect(ac().destination);
+  src.start();
+  await new Promise((r) => setTimeout(r, buf.duration * 1000 + 80));
+  return true;
+}

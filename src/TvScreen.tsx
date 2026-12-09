@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bear } from './Bear';
 import { playClip } from './audioBank';
+import { playOnce, wakeSustain } from './sustain';
 import {
   tvPlaylist, tvPreviewId, tvProgress, saveTvProgress, finishTvVideo, TV_SECONDS,
 } from './tv';
@@ -65,6 +66,9 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
   const endShowRef = useRef<(ended: boolean) => Promise<void>>(async () => {});
 
   useEffect(() => {
+    // The tap that opened the TV is the gesture that keeps the Web Audio
+    // session alive through the show - the end-of-show line depends on it.
+    wakeSustain();
     if (!videoId) {
       onExit();
       return;
@@ -102,7 +106,12 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
       playerRef.current = null;
       if (startedRef.current) {
         setOver(true);
-        await playClip('phrase:tv-over'); // silent until Chris records it
+        // The ONE moment the app speaks minutes after the last tap. iOS can
+        // veto the idle HTMLAudio element here, so the always-open Web Audio
+        // context is the fallback voice.
+        const ok = (await playClip('phrase:tv-over')) || (await playOnce('phrase:tv-over'));
+        if (!ok) console.warn('[tv] tv-over line did not play');
+        else await new Promise((r) => setTimeout(r, 250));
       }
       onExit();
     };
