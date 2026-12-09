@@ -92,7 +92,12 @@ function playNow(id: string, buf: AudioBuffer, hold: boolean) {
 
   source = src;
   gain = g;
-  currentUntil = now + MIN_SOUND_S;
+  // A looping hold is paced by the finger, not the clock. A one-shot gets
+  // its clip's own length (capped) - the flat 0.32s floor let a quiet
+  // fricative like s get squeezed between a loud vowel and a stop burst.
+  currentUntil = now + (src.loop
+    ? MIN_SOUND_S
+    : Math.max(MIN_SOUND_S, Math.min(buf.duration * 0.85, 0.5)));
 }
 
 /** ONE drain loop, ever. The old timer-based version cleared its "busy" flag
@@ -135,6 +140,7 @@ async function pump() {
       // Only the letter the finger is still resting on gets held - anything
       // it already swept past plays once, briefly, like real sounding-out.
       if (buf) playNow(next.id, buf, wantHold);
+      else played.push(next.id + ':MISSING'); // a letter that had no sound to give
     }
   } finally {
     pumping = false;
