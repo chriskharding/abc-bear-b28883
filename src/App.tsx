@@ -228,10 +228,13 @@ export default function App() {
               setPhase('tv');
               return;
             }
-            // No ticket: the bear says so, and reading starts right away -
+            // No ticket: the bear says so FIRST, then reading starts -
             // tapping the TV with empty pockets IS asking how to earn it.
-            void playClip('phrase:tv-no-tickets');
-            void begin();
+            // (Sequential: played together they talk over the countdown.)
+            void (async () => {
+              await playClip('phrase:tv-no-tickets');
+              await begin();
+            })();
           }}
         />
       )}
