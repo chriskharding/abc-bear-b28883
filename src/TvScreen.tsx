@@ -39,7 +39,9 @@ function loadYouTubeApi(): Promise<any> {
  *  pause-and-browse, no suggested videos, no up-next, nothing tappable. Five
  *  minutes later the player is destroyed mid-sentence, the spot is saved,
  *  and the only road back to the leopard is reading. */
-export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () => void }) {
+export function TvScreen({ onSpend, onExit, onLesson, onBooks }: {
+  onSpend: () => void; onExit: () => void; onLesson: () => void; onBooks: () => void;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
   const startedRef = useRef(false);
@@ -112,6 +114,12 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
         const ok = (await playClip('phrase:tv-over')) || (await playOnce('phrase:tv-over'));
         if (!ok) console.warn('[tv] tv-over line did not play');
         else await new Promise((r) => setTimeout(r, 250));
+        // Chris's call: the book-or-lesson fork is offered AFTER the movie.
+        // The over screen holds its two big buttons - no auto-exit.
+        if (!(await playClip('phrase:book-or-lesson'))) {
+          await playOnce('phrase:book-or-lesson');
+        }
+        return;
       }
       onExit();
     };
@@ -239,6 +247,12 @@ export function TvScreen({ onSpend, onExit }: { onSpend: () => void; onExit: () 
         <>
           <Bear mood="roar" size={200} />
           <p className="prompt">TV is all done! Read to earn more!</p>
+          <button className="big-btn" onClick={onLesson}>
+            ANOTHER LESSON! 📖
+          </button>
+          <button className="big-btn big-btn--book" onClick={onBooks}>
+            READ A BOOK! 📚
+          </button>
         </>
       ) : (
         <>

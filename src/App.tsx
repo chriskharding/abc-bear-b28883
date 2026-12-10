@@ -249,6 +249,11 @@ export default function App() {
         <TvScreen
           onSpend={() => setTvTix(spendTvTicket())}
           onExit={() => setPhase('start')}
+          onLesson={() => {
+            setPhase('start');
+            void begin();
+          }}
+          onBooks={() => setPhase('shelf')}
         />
       )}
 
@@ -337,11 +342,6 @@ export default function App() {
           }}
           words={rounds.filter((r) => r.kind === 'word').length}
           onAgain={() => setPhase('start')}
-          onBooks={() => {
-            wakeAudio();
-            unlockPlayer();
-            setPhase('shelf');
-          }}
         />
       )}
     </div>
@@ -670,9 +670,9 @@ function digitChoices(answer: number, step = 1): number[] {
  *  number games: count the berries, take-away, or addition. Caretaking plus
  *  arithmetic, no parting. */
 function DoneScreen({
-  words, onAgain, onMore, onComplete, tvTix, onTv, onBooks,
+  words, onAgain, onMore, onComplete, tvTix, onTv,
 }: {
-  words: number; onAgain: () => void; onMore: () => void; onBooks: () => void;
+  words: number; onAgain: () => void; onMore: () => void;
   onComplete: () => { tickets: number; cycle: number; earned: boolean };
   tvTix: number; onTv: () => void;
 }) {
@@ -879,10 +879,9 @@ function DoneScreen({
       await playClip('phrase:tv-choice');
     } else if (tvPlaylist().length > 0 && tv.cycle > 0) {
       // No ticket yet: the bear counts him toward it, out loud - the deal
-      // after lesson one, the home stretch after lesson two - then offers
-      // the fork: a book, or another lesson toward the ticket.
+      // after lesson one, the home stretch after lesson two. (The book-or-
+      // lesson fork is offered after the MOVIE, not here - Chris's call.)
       await playClip(tv.cycle >= 2 ? 'phrase:tv-progress-one' : 'phrase:tv-progress-start');
-      await playClip('phrase:book-or-lesson');
     } else {
       // Fed bear = energy for more reading. The gate to another session is
       // the feeding ritual itself, not a lock.
@@ -1022,12 +1021,6 @@ function DoneScreen({
             <button className="big-btn big-btn--tv" onClick={onTv}>
               WATCH TV! 📺
               {tvTix > 1 && <span className="tv-count">×{tvTix}</span>}
-            </button>
-          )}
-          {/* The other half of the spoken fork: a book instead. */}
-          {tvTix === 0 && (
-            <button className="big-btn big-btn--book" onClick={onBooks}>
-              READ A BOOK! 📚
             </button>
           )}
           {/* Ticket stubs: how close the next ticket is. Fills left to right,

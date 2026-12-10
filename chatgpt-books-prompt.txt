@@ -1,0 +1,37 @@
+Write 10 tiny phonics books for a 4-year-old boy named Charlie who reads by SLIDING his finger under each word and sounding out the letters one by one. New words are good — books are how he grows his word library — but every word must be one he can SOUND OUT with the letter sounds he knows.
+
+HARD RULE — DECODABLE WORDS ONLY:
+Every word must be fully decodable with short vowels and these patterns:
+- CVC, CVCC, CCVC, CCVCC words with SHORT vowels only (cat, jump, stop, crisp)
+- These digraphs are known: sh, ch, th, ng, ck, qu
+- Double letters fine (egg, bell, miss)
+NOT allowed (he has not learned these yet):
+- Silent e (no "cake", "ride", "home")
+- Long-vowel teams (no "boat", "rain", "seed", "moon", "out", "day")
+- R-controlled vowels (no "car", "bird", "for", "her")
+- Soft c/g (no "ice", "cage"), y-as-vowel (no "baby", "fly"), -le (no "little")
+- Any word of 3+ syllables; 2-syllable words only if each half is decodable (like "sunset", "bathtub", "picnic")
+
+ALSO ALLOWED (sight words he knows, use freely): the a i is to we go no my see has
+
+FORMAT — output valid JSON, an array of 10 books shaped exactly like this:
+[
+  {
+    "title": "The Big Sun",
+    "cover": "☀️",
+    "pages": [
+      { "text": "The sun is up.", "pic": "☀️" },
+      { "text": "It is hot.", "pic": "🔥" }
+    ]
+  }
+]
+
+RULES:
+- 6 to 8 pages per book, ONE short sentence per page, 3 to 6 words.
+- Each page gets one emoji "pic" that matches its sentence.
+- Titles must follow the same decodable rule.
+- Each book needs a tiny story arc: a problem, a try, a happy or funny ending. Funny beats cute — a 4-year-old laughs at mud, bugs, a dog on a bus.
+- Vary the themes: animals, trucks/boats, family, food, silly mishaps.
+- Capitalize only the first word of a sentence (plus "I"), end with a period or exclamation point.
+- No punctuation inside sentences except the final mark — no commas, no quotes.
+- Before you output, re-check EVERY word against the rules above and replace any that break them.

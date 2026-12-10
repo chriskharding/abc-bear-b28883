@@ -336,7 +336,7 @@ export const CLIPS: Clip[] = [
   {
     id: 'phrase:book-or-lesson',
     label: 'Do you want to read a book, or do another lesson to earn Animal TV tickets?',
-    direction: 'The fork after a lesson with no ticket yet - both answers are great answers.',
+    direction: 'The fork right after the movie ends - both answers are great answers.',
     group: 'Animal TV',
     essential: false,
   },
