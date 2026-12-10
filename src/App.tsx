@@ -85,6 +85,8 @@ export default function App() {
   const [openBook, setOpenBook] = useState<Book | null>(null);
   /** The TV-and-ticket card shown while the bear explains Animal TV. */
   const [tvIntro, setTvIntro] = useState(false);
+  // "If I roar it means I'm happy" plays once per sitting, not every session.
+  const roarExplained = useRef(false);
   /** Soundboard currency: roar plays cost one, finishing a session refills. */
   const [tokens, setTokens] = useState(loadTokens);
   const setTokensPersist = (n: number) => {
@@ -159,11 +161,15 @@ export default function App() {
 
     // Right after his first roar of the day: what the roar means. The kid
     // just heard one, so "it means great job" lands on a fresh example.
-    await play(
-      'phrase:roar-means-happy',
-      () => say("When I'm happy, I roar! If you hear me roar, it means great job!", { rate: 0.9 }),
-      3400,
-    );
+    // Once per sitting is plenty - on repeat sessions it's dead air.
+    if (!roarExplained.current) {
+      roarExplained.current = true;
+      await play(
+        'phrase:roar-means-happy',
+        () => say("When I'm happy, I roar! If you hear me roar, it means great job!", { rate: 0.9 }),
+        3400,
+      );
+    }
 
     // Introduce Animal TV once, in the family voice, with the TV-and-ticket
     // card on screen - he can't read, so the deal has to be SAID: finish
@@ -331,6 +337,11 @@ export default function App() {
           }}
           words={rounds.filter((r) => r.kind === 'word').length}
           onAgain={() => setPhase('start')}
+          onBooks={() => {
+            wakeAudio();
+            unlockPlayer();
+            setPhase('shelf');
+          }}
         />
       )}
     </div>
@@ -659,9 +670,9 @@ function digitChoices(answer: number, step = 1): number[] {
  *  number games: count the berries, take-away, or addition. Caretaking plus
  *  arithmetic, no parting. */
 function DoneScreen({
-  words, onAgain, onMore, onComplete, tvTix, onTv,
+  words, onAgain, onMore, onComplete, tvTix, onTv, onBooks,
 }: {
-  words: number; onAgain: () => void; onMore: () => void;
+  words: number; onAgain: () => void; onMore: () => void; onBooks: () => void;
   onComplete: () => { tickets: number; cycle: number; earned: boolean };
   tvTix: number; onTv: () => void;
 }) {
@@ -868,8 +879,10 @@ function DoneScreen({
       await playClip('phrase:tv-choice');
     } else if (tvPlaylist().length > 0 && tv.cycle > 0) {
       // No ticket yet: the bear counts him toward it, out loud - the deal
-      // after lesson one, the home stretch after lesson two.
+      // after lesson one, the home stretch after lesson two - then offers
+      // the fork: a book, or another lesson toward the ticket.
       await playClip(tv.cycle >= 2 ? 'phrase:tv-progress-one' : 'phrase:tv-progress-start');
+      await playClip('phrase:book-or-lesson');
     } else {
       // Fed bear = energy for more reading. The gate to another session is
       // the feeding ritual itself, not a lock.
@@ -1002,13 +1015,19 @@ function DoneScreen({
       {stage === 'again' && (
         <>
           <button className="big-btn" onClick={onMore}>
-            {tvTix > 0 ? 'EARN MORE! 📚' : 'READ MORE!'}
+            {tvTix > 0 ? 'EARN MORE! 📖' : 'ANOTHER LESSON! 📖'}
           </button>
           {/* The choice the bear just offered out loud: watch now. */}
           {tvTix > 0 && tvPlaylist().length > 0 && (
             <button className="big-btn big-btn--tv" onClick={onTv}>
               WATCH TV! 📺
               {tvTix > 1 && <span className="tv-count">×{tvTix}</span>}
+            </button>
+          )}
+          {/* The other half of the spoken fork: a book instead. */}
+          {tvTix === 0 && (
+            <button className="big-btn big-btn--book" onClick={onBooks}>
+              READ A BOOK! 📚
             </button>
           )}
           {/* Ticket stubs: how close the next ticket is. Fills left to right,
