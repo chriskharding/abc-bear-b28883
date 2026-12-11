@@ -121,3 +121,39 @@ export function finishTvVideo(index: number) {
   const next = list.length ? (index + 1) % list.length : 0;
   localStorage.setItem(POS_KEY, JSON.stringify({ index: next, id: list[next], seconds: 0 }));
 }
+
+/** A wifi-bricked show gives the ticket back - TRY AGAIN re-spends it, so
+ *  the kid never pays twice for one show. No cap: a refund is owed, full
+ *  bank or not. */
+export function refundTvTicket(): number {
+  const n = tvTickets() + 1;
+  localStorage.setItem(TICKET_KEY, String(n));
+  return n;
+}
+
+/* ---- Parent gifts: minutes for good behavior, 3 or 6, max 6 a day ---- */
+
+const GIFT_DAY_KEY = 'abc-bear-tv-gift-day';
+const GIFT_MINS_KEY = 'abc-bear-tv-gift-mins';
+export const GIFT_DAILY_CAP_MINS = 6;
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** Minutes already gifted today. */
+export function giftedTodayMins(): number {
+  if (localStorage.getItem(GIFT_DAY_KEY) !== today()) return 0;
+  return Number(localStorage.getItem(GIFT_MINS_KEY)) || 0;
+}
+
+/** Gift minutes of Animal TV (3 min = 1 ticket). Returns false if it would
+ *  bust the daily cap. Gifts may push the bank past MAX_TV_TICKETS - the
+ *  cap governs EARNING, not generosity. */
+export function giftTvMinutes(mins: number): boolean {
+  const minutesPerTicket = TV_SECONDS / 60;
+  if (mins % minutesPerTicket !== 0) return false;
+  if (giftedTodayMins() + mins > GIFT_DAILY_CAP_MINS) return false;
+  localStorage.setItem(GIFT_DAY_KEY, today());
+  localStorage.setItem(GIFT_MINS_KEY, String(giftedTodayMins() + mins));
+  localStorage.setItem(TICKET_KEY, String(tvTickets() + mins / minutesPerTicket));
+  return true;
+}

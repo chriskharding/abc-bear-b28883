@@ -2,11 +2,21 @@
 // Deliberately plain: numbers and tables, no gamification - the audience is
 // an adult deciding what to practice next.
 
+import { useState } from 'react';
 import { loadStats } from './stats';
 import { ALL_SOUNDS } from './curriculum';
 import { BOOKS } from './books';
+import { tvTickets, giftTvMinutes, giftedTodayMins, GIFT_DAILY_CAP_MINS, TV_SECONDS } from './tv';
 
 export function ParentPage({ onExit, onRecorder }: { onExit: () => void; onRecorder: () => void }) {
+  // Re-render after a gift so the numbers update.
+  const [, bump] = useState(0);
+  const minsPerTicket = TV_SECONDS / 60;
+  const giftedToday = giftedTodayMins();
+  const giftLeft = GIFT_DAILY_CAP_MINS - giftedToday;
+  const gift = (mins: number) => {
+    if (giftTvMinutes(mins)) bump((n) => n + 1);
+  };
   const stats = loadStats();
   const words = Object.entries(stats.words).sort((a, b) => b[1] - a[1]);
   const totalReads = words.reduce((sum, [, n]) => sum + n, 0);
@@ -37,6 +47,31 @@ export function ParentPage({ onExit, onRecorder }: { onExit: () => void; onRecor
         <button className="quiet-btn" onClick={onExit}>← back to app</button>
         <button className="quiet-btn" onClick={onRecorder}>recording studio →</button>
       </div>
+
+      <h2 className="rec__label">Animal TV</h2>
+      <p className="rec__direction">
+        {tvTickets()} ticket{tvTickets() === 1 ? '' : 's'} banked ({tvTickets() * minsPerTicket} min)
+        · gifted today: {giftedToday} of {GIFT_DAILY_CAP_MINS} min
+      </p>
+      <div className="rec__row">
+        <button
+          className="rec__btn rec__btn--slim"
+          disabled={giftLeft < minsPerTicket}
+          onClick={() => gift(minsPerTicket)}
+        >
+          🎟️ gift 3 minutes
+        </button>
+        <button
+          className="rec__btn rec__btn--slim"
+          disabled={giftLeft < minsPerTicket * 2}
+          onClick={() => gift(minsPerTicket * 2)}
+        >
+          🎟️🎟️ gift 6 minutes
+        </button>
+      </div>
+      <p className="rec__direction">
+        Good-behavior tickets. 3 minutes each, at most {GIFT_DAILY_CAP_MINS} gifted minutes a day.
+      </p>
 
       <h2 className="rec__label">Report Card</h2>
       <p className="rec__direction">

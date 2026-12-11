@@ -39,8 +39,9 @@ function loadYouTubeApi(): Promise<any> {
  *  pause-and-browse, no suggested videos, no up-next, nothing tappable. Five
  *  minutes later the player is destroyed mid-sentence, the spot is saved,
  *  and the only road back to the leopard is reading. */
-export function TvScreen({ onSpend, onExit, onLesson, onBooks }: {
+export function TvScreen({ onSpend, onExit, onLesson, onBooks, onRetry }: {
   onSpend: () => void; onExit: () => void; onLesson: () => void; onBooks: () => void;
+  onRetry: (wasStarted: boolean) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
@@ -59,6 +60,9 @@ export function TvScreen({ onSpend, onExit, onLesson, onBooks }: {
   const adTicksRef = useRef(0);
   const [left, setLeft] = useState(TV_SECONDS);
   const [over, setOver] = useState(false);
+  /** Bad wifi can freeze the player into a brick. The watchdog notices a
+   *  dead screen and offers TRY AGAIN instead of a sad kid. */
+  const [stuck, setStuck] = useState(false);
 
   const preview = tvPreviewId() !== null;
   const list = tvPlaylist();
@@ -162,6 +166,7 @@ export function TvScreen({ onSpend, onExit, onLesson, onBooks }: {
           frozen = 0;
           setMute(false);
           setSkipable(false);
+          setStuck(false);
           remainRef.current -= 1;
           setLeft(remainRef.current);
           if (remainRef.current <= 0) void endShowRef.current(false);
@@ -169,6 +174,10 @@ export function TvScreen({ onSpend, onExit, onLesson, onBooks }: {
           frozen += 1;
           setMute(true);
           if (frozen >= 6) setSkipable(true);
+        } else {
+          // Not playing, not moving: buffering into the void (dead wifi).
+          frozen += 1;
+          if (frozen >= 25) setStuck(true);
         }
       }, 1000);
       saver = window.setInterval(savePos, 5000);
@@ -197,11 +206,13 @@ export function TvScreen({ onSpend, onExit, onLesson, onBooks }: {
             }
             if (e.data === YT.PlayerState.ENDED) void endShowRef.current(true);
           },
+          onError: () => setStuck(true),
         },
       });
       // A pre-roll ad reports PLAYING while the show's own clock sits at
       // zero. The 5 minutes start only when the show's time MOVES - so ads
       // never eat his tickets.
+      let lastAlive = Date.now();
       adWatch = window.setInterval(() => {
         if (startedRef.current || exitingRef.current) {
           if (adWatch !== null) { window.clearInterval(adWatch); adWatch = null; }
@@ -211,6 +222,8 @@ export function TvScreen({ onSpend, onExit, onLesson, onBooks }: {
           const p = playerRef.current;
           const playing = p?.getPlayerState?.() === 1;
           const t = p?.getCurrentTime?.() ?? 0;
+          if (playing) lastAlive = Date.now();
+          else if (Date.now() - lastAlive > 25000) setStuck(true);
           if (playing && t > 0.2) {
             beginShow();
           } else if (playing) {
@@ -290,6 +303,18 @@ export function TvScreen({ onSpend, onExit, onLesson, onBooks }: {
               </div>
             )}
           </div>
+          {stuck && (
+            <div className="tv-stuck">
+              <Bear mood="calm" size={120} />
+              <p className="prompt">The TV got stuck!</p>
+              <button
+                className="big-btn"
+                onClick={() => onRetry(startedRef.current)}
+              >
+                TRY AGAIN! 🔄
+              </button>
+            </div>
+          )}
           {!shielded && !started && <p className="prompt">Tap the ▶ to watch!</p>}
           {shielded && !started && (
             <p className="prompt">

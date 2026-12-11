@@ -18,7 +18,7 @@ import { ParentPage } from './ParentPage';
 import { TvScreen } from './TvScreen';
 import {
   tvPlaylist, tvPreviewId, tvTickets, recordTvSession, spendTvTicket,
-  tvIntroSeen, markTvIntroSeen, tvCycle, SESSIONS_PER_TICKET,
+  tvIntroSeen, markTvIntroSeen, tvCycle, SESSIONS_PER_TICKET, refundTvTicket,
 } from './tv';
 
 type Phase = 'start' | 'play' | 'done' | 'record' | 'roars' | 'abc' | 'shelf' | 'parent' | 'tv';
@@ -87,6 +87,8 @@ export default function App() {
   const [tvIntro, setTvIntro] = useState(false);
   // "If I roar it means I'm happy" plays once per sitting, not every session.
   const roarExplained = useRef(false);
+  // Bumping this remounts a wifi-bricked TV screen fresh.
+  const [tvNonce, setTvNonce] = useState(0);
   /** Soundboard currency: roar plays cost one, finishing a session refills. */
   const [tokens, setTokens] = useState(loadTokens);
   const setTokensPersist = (n: number) => {
@@ -247,8 +249,15 @@ export default function App() {
 
       {phase === 'tv' && (
         <TvScreen
+          key={tvNonce}
           onSpend={() => setTvTix(spendTvTicket())}
           onExit={() => setPhase('start')}
+          onRetry={(wasStarted) => {
+            // The ticket comes back before the retry re-spends it - a kid
+            // never pays twice because the wifi died.
+            if (wasStarted) setTvTix(refundTvTicket());
+            setTvNonce((n) => n + 1);
+          }}
           onLesson={() => {
             setPhase('start');
             void begin();
