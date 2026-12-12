@@ -6,7 +6,11 @@ import { useState } from 'react';
 import { loadStats } from './stats';
 import { ALL_SOUNDS } from './curriculum';
 import { BOOKS } from './books';
-import { tvTickets, giftTvMinutes, giftedTodayMins, GIFT_DAILY_CAP_MINS, TV_SECONDS } from './tv';
+import {
+  tvTickets, giftTvMinutes, giftedTodayMins, GIFT_DAILY_CAP_MINS, TV_SECONDS,
+  customTvVideos, addCustomTvVideo, removeCustomTvVideo, setCustomTvTitle, parseYouTubeId,
+} from './tv';
+import { familyCode, setFamilyCode, pullState, pushState } from './sync';
 
 export function ParentPage({ onExit, onRecorder }: { onExit: () => void; onRecorder: () => void }) {
   // Re-render after a gift so the numbers update.
@@ -16,6 +20,36 @@ export function ParentPage({ onExit, onRecorder }: { onExit: () => void; onRecor
   const giftLeft = GIFT_DAILY_CAP_MINS - giftedToday;
   const gift = (mins: number) => {
     if (giftTvMinutes(mins)) bump((n) => n + 1);
+  };
+
+  // Parent favorites: paste a YouTube link, it leads the TV rotation.
+  const [videoUrl, setVideoUrl] = useState('');
+  const [videoMsg, setVideoMsg] = useState('');
+  const addVideo = () => {
+    const id = parseYouTubeId(videoUrl);
+    if (!id) { setVideoMsg("That doesn't look like a YouTube link."); return; }
+    addCustomTvVideo(id);
+    setVideoUrl('');
+    setVideoMsg('Added! It plays next.');
+    bump((n) => n + 1);
+    // Fetch the real title in the background so the list reads like a list.
+    void fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j?.title) { setCustomTvTitle(id, j.title); bump((n) => n + 1); } })
+      .catch(() => { /* title stays as the id - still works */ });
+  };
+
+  // The family code: the whole login. Same code on every device = same bear.
+  const [codeDraft, setCodeDraft] = useState(familyCode() ?? '');
+  const [syncMsg, setSyncMsg] = useState('');
+  const saveCode = async () => {
+    const err = setFamilyCode(codeDraft);
+    if (err) { setSyncMsg(err); return; }
+    setSyncMsg('Syncing…');
+    const got = await pullState();
+    await pushState();
+    setSyncMsg(got === 'merged' ? 'Linked! Progress merged from the cloud.' : 'Linked! This device starts the family cloud.');
+    bump((n) => n + 1);
   };
   const stats = loadStats();
   const words = Object.entries(stats.words).sort((a, b) => b[1] - a[1]);
@@ -72,6 +106,52 @@ export function ParentPage({ onExit, onRecorder }: { onExit: () => void; onRecor
       <p className="rec__direction">
         Good-behavior tickets. 3 minutes each, at most {GIFT_DAILY_CAP_MINS} gifted minutes a day.
       </p>
+
+      <h2 className="rec__label">Favorite Shows</h2>
+      <p className="rec__direction">
+        Paste a YouTube link and it joins Animal TV at the front of the line.
+        Same rules as always: earned tickets, 3-minute shows, shielded player.
+      </p>
+      <div className="rec__row">
+        <input
+          className="lib__search"
+          type="text"
+          placeholder="https://www.youtube.com/watch?v=…"
+          value={videoUrl}
+          onChange={(e) => { setVideoUrl(e.target.value); setVideoMsg(''); }}
+        />
+        <button className="rec__btn rec__btn--slim" onClick={addVideo}>add</button>
+      </div>
+      {videoMsg && <p className="rec__direction">{videoMsg}</p>}
+      {customTvVideos().map((v) => (
+        <div key={v.id} className="lib__row">
+          <span className="lib__dot lib__dot--have" />
+          <span className="lib__label">{v.title ?? v.id}</span>
+          <button className="lib__act" onClick={() => { removeCustomTvVideo(v.id); bump((n) => n + 1); }}>
+            ✕
+          </button>
+        </div>
+      ))}
+
+      <h2 className="rec__label">Family Cloud</h2>
+      <p className="rec__direction">
+        {familyCode()
+          ? `This device is linked as "${familyCode()}". Progress, tickets and favorites sync automatically.`
+          : 'Pick a family code and enter the SAME code on every device (his phone, your Mac). Progress, tickets and favorites follow the code.'}
+      </p>
+      <div className="rec__row">
+        <input
+          className="lib__search"
+          type="text"
+          placeholder="family code, e.g. harding-bear"
+          value={codeDraft}
+          onChange={(e) => { setCodeDraft(e.target.value); setSyncMsg(''); }}
+        />
+        <button className="rec__btn rec__btn--slim" onClick={() => void saveCode()}>
+          {familyCode() ? 'sync now' : 'link this device'}
+        </button>
+      </div>
+      {syncMsg && <p className="rec__direction">{syncMsg}</p>}
 
       <h2 className="rec__label">Report Card</h2>
       <p className="rec__direction">

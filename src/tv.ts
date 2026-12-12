@@ -23,6 +23,8 @@ export const TV_PLAYLIST: string[] = [
 ];
 
 /** One ticket buys this much show (ads don't count against it). */
+import { schedulePush } from './sync';
+
 export const TV_SECONDS = 3 * 60;
 /** Chris's price (Dec 8): THREE finished reading sessions earn one ticket. */
 export const SESSIONS_PER_TICKET = 3;
@@ -42,7 +44,11 @@ export function tvPreviewId(): string | null {
 
 export function tvPlaylist(): string[] {
   const preview = tvPreviewId();
-  return preview ? [preview] : TV_PLAYLIST;
+  if (preview) return [preview];
+  // Parent favorites lead the rotation - a just-added video plays next.
+  // (Resume state is keyed by video ID, so reordering is safe.)
+  const custom = customTvVideos().map((v) => v.id);
+  return [...custom, ...TV_PLAYLIST.filter((id) => !custom.includes(id))];
 }
 
 /** The bear explains Animal TV once - in the start ritual, in Chris's voice.
@@ -50,7 +56,7 @@ export function tvPlaylist(): string[] {
  *  teaches nothing, so it keeps waiting for the recording. */
 const INTRO_KEY = 'abc-bear-tv-intro';
 export const tvIntroSeen = () => localStorage.getItem(INTRO_KEY) === '1';
-export const markTvIntroSeen = () => localStorage.setItem(INTRO_KEY, '1');
+export const markTvIntroSeen = () => { localStorage.setItem(INTRO_KEY, '1'); schedulePush(); };
 
 export function tvTickets(): number {
   const raw = Number(localStorage.getItem(TICKET_KEY));
@@ -79,6 +85,7 @@ export function recordTvSession(): { tickets: number; cycle: number; earned: boo
     earned = true;
   }
   localStorage.setItem(CYCLE_KEY, String(cycle));
+  schedulePush();
   localStorage.setItem(TICKET_KEY, String(banked));
   return { tickets: banked, cycle, earned };
 }
@@ -86,6 +93,7 @@ export function recordTvSession(): { tickets: number; cycle: number; earned: boo
 export function spendTvTicket(): number {
   const n = Math.max(0, tvTickets() - 1);
   localStorage.setItem(TICKET_KEY, String(n));
+  schedulePush();
   return n;
 }
 
@@ -113,6 +121,7 @@ export function tvProgress(): { index: number; seconds: number } {
 
 export function saveTvProgress(index: number, seconds: number) {
   localStorage.setItem(POS_KEY, JSON.stringify({ index, id: tvPlaylist()[index], seconds }));
+  schedulePush();
 }
 
 /** The episode finished - the next ticket starts the next one from the top. */
@@ -120,6 +129,7 @@ export function finishTvVideo(index: number) {
   const list = tvPlaylist();
   const next = list.length ? (index + 1) % list.length : 0;
   localStorage.setItem(POS_KEY, JSON.stringify({ index: next, id: list[next], seconds: 0 }));
+  schedulePush();
 }
 
 /** A wifi-bricked show gives the ticket back - TRY AGAIN re-spends it, so
@@ -128,6 +138,7 @@ export function finishTvVideo(index: number) {
 export function refundTvTicket(): number {
   const n = tvTickets() + 1;
   localStorage.setItem(TICKET_KEY, String(n));
+  schedulePush();
   return n;
 }
 
@@ -155,5 +166,48 @@ export function giftTvMinutes(mins: number): boolean {
   localStorage.setItem(GIFT_DAY_KEY, today());
   localStorage.setItem(GIFT_MINS_KEY, String(giftedTodayMins() + mins));
   localStorage.setItem(TICKET_KEY, String(tvTickets() + mins / minutesPerTicket));
+  schedulePush();
   return true;
+}
+
+/* ---- Parent favorites: paste a YouTube link, it joins the rotation ---- */
+
+const CUSTOM_KEY = 'abc-bear-tv-custom';
+export type CustomVideo = { id: string; title?: string };
+
+export function customTvVideos(): CustomVideo[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(CUSTOM_KEY) ?? '[]');
+    return Array.isArray(v) ? v : [];
+  } catch { return []; }
+}
+
+/** Pull the 11-char video id out of any YouTube URL shape (watch, youtu.be,
+ *  shorts, embed) or accept a bare id. Null if it doesn't look like one. */
+export function parseYouTubeId(input: string): string | null {
+  const s = input.trim();
+  const m = s.match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/)
+    ?? s.match(/^([\w-]{11})$/);
+  return m ? m[1] : null;
+}
+
+export function addCustomTvVideo(id: string, title?: string): CustomVideo[] {
+  const list = customTvVideos().filter((v) => v.id !== id);
+  list.unshift({ id, title });
+  localStorage.setItem(CUSTOM_KEY, JSON.stringify(list));
+  schedulePush();
+  return list;
+}
+
+export function setCustomTvTitle(id: string, title: string): void {
+  const list = customTvVideos().map((v) => (v.id === id ? { ...v, title } : v));
+  localStorage.setItem(CUSTOM_KEY, JSON.stringify(list));
+  schedulePush();
+}
+
+export function removeCustomTvVideo(id: string): CustomVideo[] {
+  const list = customTvVideos().filter((v) => v.id !== id);
+  localStorage.setItem(CUSTOM_KEY, JSON.stringify(list));
+  schedulePush();
+  return list;
 }

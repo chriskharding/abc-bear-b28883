@@ -16,6 +16,8 @@ export type Stats = {
   lastPlayed: string | null;
 };
 
+import { schedulePush } from './sync';
+
 const KEY = 'abc-bear-stats';
 
 const empty = (): Stats => ({
@@ -34,6 +36,7 @@ export function loadStats(): Stats {
 }
 
 function save(mutate: (s: Stats) => void) {
+  schedulePush();
   const s = loadStats();
   mutate(s);
   s.lastPlayed = new Date().toISOString();

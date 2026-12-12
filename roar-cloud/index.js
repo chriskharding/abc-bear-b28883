@@ -71,6 +71,31 @@ export default {
       return Response.json({ ok: true }, { headers });
     }
 
+    // Family progress sync. The code IS the login: knowing it is access.
+    // GET /state/<code> -> the family's saved state (404 if none yet)
+    // PUT /state/<code> (JSON <= 128KB) -> stored
+    if (url.pathname.startsWith('/state/')) {
+      const code = decodeURIComponent(url.pathname.slice('/state/'.length)).toLowerCase();
+      if (!/^[a-z0-9-]{4,32}$/.test(code)) {
+        return new Response('bad code', { status: 400, headers });
+      }
+      const kvKey = `state/${code}`;
+      if (request.method === 'GET') {
+        const value = await env.ROARS.get(kvKey, 'text');
+        if (!value) return new Response('not found', { status: 404, headers });
+        return new Response(value, {
+          headers: { ...headers, 'content-type': 'application/json' },
+        });
+      }
+      if (request.method === 'PUT') {
+        const body = await request.text();
+        if (body.length > 128_000) return new Response('too big', { status: 413, headers });
+        try { JSON.parse(body); } catch { return new Response('bad json', { status: 400, headers }); }
+        await env.ROARS.put(kvKey, body);
+        return Response.json({ ok: true }, { headers });
+      }
+    }
+
     return new Response('abc bear roar cloud 🐻', { headers });
   },
 };
