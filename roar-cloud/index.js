@@ -5,8 +5,11 @@
 
 const FAMILY = 'harding';
 const ALLOWED_ORIGINS = [
+  'https://theabcbear.com',
+  'https://www.theabcbear.com',
   'https://chriskharding.github.io',
   'http://localhost:5180',
+  'http://localhost:5178',
 ];
 
 const cors = (origin) => ({
