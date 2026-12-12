@@ -640,3 +640,20 @@ for (const h of [
     essential: false,
   });
 }
+
+// Whole-word echoes for the Little Animal Adventures books - recorded
+// over time; a word without a take just stays slider-only.
+for (const w of [
+  'ben', 'bugs', 'bum', 'chick', 'crack', 'dips', 'ducks', 'gus', 'hens', 'his',
+  'hits', 'hops', 'lots', 'max', 'mess', 'nib', 'of', 'off', 'oh', 'pal',
+  'pigs', 'pip', 'pops', 'rex', 'runs', 'sam', 'sits', 'sniff', 'sub', 'taps',
+  'tips', 'too', 'toss', 'truck', 'tub', 'with', 'yuck',
+]) {
+  CLIPS.push({
+    id: `word:${w}`,
+    label: w,
+    direction: 'The whole word, normal speed, warm.',
+    group: 'Words — Animal Adventures',
+    essential: false,
+  });
+}

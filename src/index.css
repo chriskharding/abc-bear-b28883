@@ -262,8 +262,9 @@ button {
 .book__art {
   width: 100%;
   max-width: 480px;
-  height: 30vh;
-  object-fit: cover;
+  height: 30vh; /* the top third belongs to the art, the rest to reading */
+  object-fit: contain;
+  background: var(--cream-deep, #F3E5C9);
   border-radius: 20px;
   box-shadow: 0 5px 0 var(--cream-deep);
   animation: pop .5s ease-out;

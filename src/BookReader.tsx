@@ -150,13 +150,13 @@ export function BookReader({
         <>
           {/* The whole cover is the start button - no hunting. */}
           <div onClick={turnPage} role="button" aria-label="start reading">
-            <PageArt file={`${book.id}-cover.jpg`} emoji={book.cover} big />
+            <PageArt file={book.coverImg ?? `${book.id}-cover.jpg`} emoji={book.cover} big />
           </div>
           <h2 className="title title--sm">{book.title}</h2>
         </>
       ) : (
         <>
-          <PageArt file={`${book.id}-p${page + 1}.jpg`} emoji={cur?.pic} />
+          <PageArt file={cur?.img ?? `${book.id}-p${page + 1}.jpg`} emoji={cur?.pic} />
           {/* He reads the page: sliders for decodable words, sight chips for
               tricky ones. Completing them all earns the storytime read-back. */}
           <div className="book__line">

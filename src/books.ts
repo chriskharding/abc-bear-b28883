@@ -5,8 +5,10 @@
 // Page audio: recorded whole sentence (book:<id>:p<n>) if it exists, else
 // word-by-word in family voices.
 
-export type BookPage = { text: string; pic?: string };
-export type Book = { id: string; title: string; cover: string; pages: BookPage[] };
+import { LAA_BOOKS } from './booksLaa';
+
+export type BookPage = { text: string; pic?: string; img?: string };
+export type Book = { id: string; title: string; cover: string; coverImg?: string; pages: BookPage[] };
 
 export const BOOKS: Book[] = [
   {
@@ -52,11 +54,13 @@ export const BOOKS: Book[] = [
       { text: 'I am glad.', pic: '😊' },
     ],
   },
+  // The Little Animal Adventures shelf (animated, generated art).
+  ...LAA_BOOKS,
 ];
 
 /** Words that can't be sounded out and are learned whole - the glue of every
  *  sentence. Recorded as ordinary word clips. */
-export const TRICKY_WORDS = ['the', 'a', 'i', 'is', 'to', 'we', 'go', 'no', 'my', 'see', 'has'];
+export const TRICKY_WORDS = ['the', 'a', 'i', 'is', 'to', 'we', 'go', 'no', 'my', 'see', 'has', 'his', 'of', 'oh', 'too'];
 
 /** Tiny text fingerprint, so a rewritten sentence gets a NEW clip id and an
  *  old recording can never masquerade as the new words. */
