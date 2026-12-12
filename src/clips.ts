@@ -341,6 +341,13 @@ export const CLIPS: Clip[] = [
     essential: false,
   },
   {
+    id: 'phrase:gift-tickets',
+    label: 'SURPRISE! You got Animal TV tickets for being so good! Watch now, or do a lesson first?',
+    direction: 'Excited gift reveal - Daddy just handed him tickets for good behavior. End on the question.',
+    group: 'Animal TV',
+    essential: false,
+  },
+  {
     id: 'phrase:tv-no-tickets',
     label: "You don't have enough TV tickets! Earn some now!",
     direction: 'Cheerful, not scolding - an invitation to go read, not a door slammed.',

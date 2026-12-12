@@ -19,6 +19,7 @@ const SYNC_KEYS = [
   'abc-bear-tv-gift-mins',
   'abc-bear-tv-intro',
   'abc-bear-tv-v2',
+  'abc-bear-tv-gift-pending',
 ];
 
 export function familyCode(): string | null {
@@ -130,9 +131,13 @@ export async function pushState(): Promise<boolean> {
   }
 }
 
-/** Best-effort flush when the app goes to the background (home button). */
+/** Flush when the app goes to the background (home button); pull when it
+ *  comes back, so a gift made on the parent's device reaches the kid's
+ *  screen on the next unlock. */
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && familyCode()) void pushState();
+    if (!familyCode()) return;
+    if (document.visibilityState === 'hidden') void pushState();
+    else void pullState();
   });
 }

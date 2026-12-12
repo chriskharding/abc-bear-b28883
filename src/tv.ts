@@ -110,6 +110,7 @@ export function recordTvSession(): { tickets: number; cycle: number; earned: boo
 export function spendTvTicket(): number {
   const n = Math.max(0, rawTvTickets() - TICKETS_PER_SHOW);
   localStorage.setItem(TICKET_KEY, String(n));
+  clearGiftAnnounce(); // he found the TV himself - no announcement needed
   schedulePush();
   return Math.floor(n / TICKETS_PER_SHOW);
 }
@@ -182,8 +183,26 @@ export function giftTvTickets(count: number): boolean {
   localStorage.setItem(GIFT_DAY_KEY, today());
   localStorage.setItem(GIFT_COUNT_KEY, String(giftedTodayTickets() + count));
   localStorage.setItem(TICKET_KEY, String(rawTvTickets() + count));
+  // Flag the surprise: the home screen announces it to HIM (once he can
+  // afford a show) and asks - watch now, or lesson first?
+  localStorage.setItem(GIFT_PENDING_KEY, String(pendingGiftTickets() + count));
   schedulePush();
   return true;
+}
+
+/* A gift is an event, not a silent pocket change. The flag survives until
+ * the kid has been told - or until he spends tickets himself, which makes
+ * the announcement moot. */
+const GIFT_PENDING_KEY = 'abc-bear-tv-gift-pending';
+
+export function pendingGiftTickets(): number {
+  return Number(localStorage.getItem(GIFT_PENDING_KEY)) || 0;
+}
+
+export function clearGiftAnnounce(): void {
+  if (pendingGiftTickets() === 0) return;
+  localStorage.removeItem(GIFT_PENDING_KEY);
+  schedulePush();
 }
 
 /* ---- Parent favorites: paste a YouTube link, it joins the rotation ---- */

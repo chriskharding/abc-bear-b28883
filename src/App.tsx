@@ -19,6 +19,7 @@ import { TvScreen } from './TvScreen';
 import {
   tvPlaylist, tvPreviewId, tvTickets, recordTvSession, spendTvTicket,
   tvIntroSeen, markTvIntroSeen, tvCycle, SESSIONS_PER_TICKET, refundTvTicket,
+  pendingGiftTickets, clearGiftAnnounce, rawTvTickets,
 } from './tv';
 
 type Phase = 'start' | 'play' | 'done' | 'record' | 'roars' | 'abc' | 'shelf' | 'parent' | 'tv';
@@ -99,6 +100,11 @@ export default function App() {
   /** Animal TV currency: one ticket, earned by finishing a session. The TV
    *  door only exists while a ticket does - nothing to beg at otherwise. */
   const [tvTix, setTvTix] = useState(tvTickets);
+  /** Daddy gifted tickets and the kid hasn't been told. Announced on the
+   *  home screen, and only once a full show is affordable - half a surprise
+   *  isn't one. */
+  const [giftAsk, setGiftAsk] = useState(false);
+  const giftVoiced = useRef(false);
 
   // Warm the roar pool the moment the app opens: the ~25 clip checks and
   // the cloud list all happen here, in parallel, while he's still looking at
@@ -106,6 +112,25 @@ export default function App() {
   useEffect(() => {
     void listRoarIds();
   }, []);
+
+  // The gift announcement: check on every return to the home screen, and
+  // when a cloud pull lands while we sit there (gift made on Dad's device).
+  useEffect(() => {
+    if (phase !== 'start') return;
+    const check = () => {
+      if (pendingGiftTickets() > 0 && tvTickets() >= 1 && tvPlaylist().length > 0) {
+        setGiftAsk(true);
+        setTvTix(tvTickets());
+        if (!giftVoiced.current) {
+          giftVoiced.current = true;
+          void playClip('phrase:gift-tickets');
+        }
+      }
+    };
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, [phase]);
 
   const round = rounds[index];
 
@@ -207,7 +232,42 @@ export default function App() {
         </div>
       )}
 
-      {phase === 'start' && (
+      {phase === 'start' && giftAsk && (
+        <div className="gift-ask">
+          <div className="gift-ask__burst">🎁</div>
+          <div className="gift-ask__tickets">
+            {Array.from({ length: Math.min(rawTvTickets(), 9) }, (_, i) => (
+              <span key={i}>🎟️</span>
+            ))}
+          </div>
+          <button
+            className="big-btn big-btn--tv"
+            onClick={() => {
+              clearGiftAnnounce();
+              setGiftAsk(false);
+              giftVoiced.current = false;
+              wakeAudio();
+              unlockPlayer();
+              setPhase('tv');
+            }}
+          >
+            WATCH TV! 📺
+          </button>
+          <button
+            className="big-btn"
+            onClick={() => {
+              clearGiftAnnounce();
+              setGiftAsk(false);
+              giftVoiced.current = false;
+              void begin();
+            }}
+          >
+            LESSON FIRST! 📖
+          </button>
+        </div>
+      )}
+
+      {phase === 'start' && !giftAsk && (
         <StartScreen
           mood={mood}
           onStart={begin}
