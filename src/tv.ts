@@ -58,43 +58,60 @@ const INTRO_KEY = 'abc-bear-tv-intro';
 export const tvIntroSeen = () => localStorage.getItem(INTRO_KEY) === '1';
 export const markTvIntroSeen = () => { localStorage.setItem(INTRO_KEY, '1'); schedulePush(); };
 
-export function tvTickets(): number {
+/* Chris's economy, Dec 11: ONE currency. A lesson earns 1 ticket, a parent
+ * gift is 1 ticket, and a 3-minute show costs TICKETS_PER_SHOW of them.
+ * TICKET_KEY stores the small tickets; "shows" are always derived. */
+export const TICKETS_PER_SHOW = 3;
+const EARN_CAP = MAX_TV_TICKETS * TICKETS_PER_SHOW; // lessons stop earning here
+
+const V2_KEY = 'abc-bear-tv-v2';
+/** Old devices stored whole shows + a lesson cycle. Fold both into tickets. */
+function migrateEconomy(): void {
+  if (localStorage.getItem(V2_KEY)) return;
+  const shows = Number(localStorage.getItem(TICKET_KEY));
+  const cycle = Number(localStorage.getItem(CYCLE_KEY));
+  const small =
+    (Number.isFinite(shows) && shows > 0 ? shows * TICKETS_PER_SHOW : 0) +
+    (Number.isFinite(cycle) && cycle > 0 ? cycle : 0);
+  if (small > 0) localStorage.setItem(TICKET_KEY, String(small));
+  localStorage.setItem(V2_KEY, '1');
+}
+migrateEconomy();
+
+/** Small tickets in the pocket (what the parent hands out one at a time). */
+export function rawTvTickets(): number {
   const raw = Number(localStorage.getItem(TICKET_KEY));
-  return Number.isFinite(raw) && raw >= 0 ? Math.min(raw, MAX_TV_TICKETS) : 0;
+  return Number.isFinite(raw) && raw >= 0 ? raw : 0;
 }
 
-/** Sessions completed toward the next ticket (0..SESSIONS_PER_TICKET-1). */
+/** Whole shows he can afford right now. */
+export function tvTickets(): number {
+  return Math.floor(rawTvTickets() / TICKETS_PER_SHOW);
+}
+
+/** Tickets held toward the NEXT show (0..TICKETS_PER_SHOW-1). */
 export function tvCycle(): number {
-  const raw = Number(localStorage.getItem(CYCLE_KEY));
-  return Number.isFinite(raw) && raw >= 0 ? Math.min(raw, SESSIONS_PER_TICKET) : 0;
+  return rawTvTickets() % TICKETS_PER_SHOW;
 }
 
-/** A reading session finished. Every third one mints a ticket; progress
- *  pauses while the ticket bank is full so no session is wasted. */
+/** A reading session finished -> one ticket, until the earn cap (gifts and
+ *  refunds ignore the cap; only lessons pause at a full bank). */
 export function recordTvSession(): { tickets: number; cycle: number; earned: boolean } {
-  const tickets = tvTickets();
-  if (!tvPlaylist().length || tickets >= MAX_TV_TICKETS) {
-    return { tickets, cycle: tvCycle(), earned: false };
+  const small = rawTvTickets();
+  if (!tvPlaylist().length || small >= EARN_CAP) {
+    return { tickets: tvTickets(), cycle: tvCycle(), earned: false };
   }
-  let cycle = tvCycle() + 1;
-  let earned = false;
-  let banked = tickets;
-  if (cycle >= SESSIONS_PER_TICKET) {
-    cycle = 0;
-    banked = Math.min(tickets + 1, MAX_TV_TICKETS);
-    earned = true;
-  }
-  localStorage.setItem(CYCLE_KEY, String(cycle));
+  localStorage.setItem(TICKET_KEY, String(small + 1));
   schedulePush();
-  localStorage.setItem(TICKET_KEY, String(banked));
-  return { tickets: banked, cycle, earned };
+  return { tickets: tvTickets(), cycle: tvCycle(), earned: true };
 }
 
+/** Starting a show spends a full fare of tickets. */
 export function spendTvTicket(): number {
-  const n = Math.max(0, tvTickets() - 1);
+  const n = Math.max(0, rawTvTickets() - TICKETS_PER_SHOW);
   localStorage.setItem(TICKET_KEY, String(n));
   schedulePush();
-  return n;
+  return Math.floor(n / TICKETS_PER_SHOW);
 }
 
 /** Where the show left off. Saved by VIDEO ID, not position - Chris curates
@@ -136,36 +153,35 @@ export function finishTvVideo(index: number) {
  *  the kid never pays twice for one show. No cap: a refund is owed, full
  *  bank or not. */
 export function refundTvTicket(): number {
-  const n = tvTickets() + 1;
+  const n = rawTvTickets() + TICKETS_PER_SHOW;
   localStorage.setItem(TICKET_KEY, String(n));
   schedulePush();
-  return n;
+  return Math.floor(n / TICKETS_PER_SHOW);
 }
 
-/* ---- Parent gifts: minutes for good behavior, 3 or 6, max 6 a day ---- */
+/* ---- Parent gifts: single good-behavior tickets, max 6 a day ---- */
 
 const GIFT_DAY_KEY = 'abc-bear-tv-gift-day';
-const GIFT_MINS_KEY = 'abc-bear-tv-gift-mins';
-export const GIFT_DAILY_CAP_MINS = 6;
+const GIFT_COUNT_KEY = 'abc-bear-tv-gift-mins'; // legacy key name, counts tickets now
+export const GIFT_DAILY_CAP_TICKETS = 6;
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** Minutes already gifted today. */
-export function giftedTodayMins(): number {
+/** Tickets already gifted today. */
+export function giftedTodayTickets(): number {
   if (localStorage.getItem(GIFT_DAY_KEY) !== today()) return 0;
-  return Number(localStorage.getItem(GIFT_MINS_KEY)) || 0;
+  return Number(localStorage.getItem(GIFT_COUNT_KEY)) || 0;
 }
 
-/** Gift minutes of Animal TV (3 min = 1 ticket). Returns false if it would
- *  bust the daily cap. Gifts may push the bank past MAX_TV_TICKETS - the
- *  cap governs EARNING, not generosity. */
-export function giftTvMinutes(mins: number): boolean {
-  const minutesPerTicket = TV_SECONDS / 60;
-  if (mins % minutesPerTicket !== 0) return false;
-  if (giftedTodayMins() + mins > GIFT_DAILY_CAP_MINS) return false;
+/** Hand over good-behavior tickets. He needs TICKETS_PER_SHOW for a show.
+ *  Returns false past the daily cap. Gifts may push the bank past the earn
+ *  cap - that cap governs EARNING, not generosity. */
+export function giftTvTickets(count: number): boolean {
+  if (!Number.isInteger(count) || count < 1) return false;
+  if (giftedTodayTickets() + count > GIFT_DAILY_CAP_TICKETS) return false;
   localStorage.setItem(GIFT_DAY_KEY, today());
-  localStorage.setItem(GIFT_MINS_KEY, String(giftedTodayMins() + mins));
-  localStorage.setItem(TICKET_KEY, String(tvTickets() + mins / minutesPerTicket));
+  localStorage.setItem(GIFT_COUNT_KEY, String(giftedTodayTickets() + count));
+  localStorage.setItem(TICKET_KEY, String(rawTvTickets() + count));
   schedulePush();
   return true;
 }

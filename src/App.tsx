@@ -881,7 +881,9 @@ function DoneScreen({
       2200,
     );
     setBearMood('calm');
-    if (tv.earned) await playClip('phrase:tv-earned');
+    // Every lesson earns a ticket now; the fanfare is for the 3rd one that
+    // completes a show, not for every stub.
+    if (tv.earned && tv.cycle === 0) await playClip('phrase:tv-earned');
     if (tv.tickets > 0 && tvPlaylist().length > 0) {
       // Chris's design: the bear ASKS - earn more tickets, or watch now?
       // Both answers are big buttons on this screen.

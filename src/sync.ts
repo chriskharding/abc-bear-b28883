@@ -18,6 +18,7 @@ const SYNC_KEYS = [
   'abc-bear-tv-gift-day',
   'abc-bear-tv-gift-mins',
   'abc-bear-tv-intro',
+  'abc-bear-tv-v2',
 ];
 
 export function familyCode(): string | null {

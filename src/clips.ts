@@ -321,14 +321,14 @@ export const CLIPS: Clip[] = [
   },
   {
     id: 'phrase:tv-progress-start',
-    label: 'Do 3 lessons to get an Animal TV ticket!',
+    label: 'You got a ticket! Three tickets means Animal TV!',
     direction: 'After his first lesson of the cycle - pitch the deal, upbeat.',
     group: 'Animal TV',
     essential: false,
   },
   {
     id: 'phrase:tv-progress-one',
-    label: 'One more lesson to get your Animal TV ticket!',
+    label: 'One more ticket and you get Animal TV!',
     direction: 'After his second lesson - the home stretch, build excitement.',
     group: 'Animal TV',
     essential: false,
@@ -350,7 +350,7 @@ export const CLIPS: Clip[] = [
   {
     id: 'phrase:tv-earned',
     label: 'WOW! You earned Animal TV! Look for the TV!',
-    direction: 'Big excited reveal at the end of a session - he just won something rare.',
+    direction: 'Big excited reveal - plays the moment his 3rd ticket completes a show.',
     group: 'Animal TV',
     essential: false,
   },

@@ -7,7 +7,8 @@ import { loadStats } from './stats';
 import { ALL_SOUNDS } from './curriculum';
 import { BOOKS } from './books';
 import {
-  tvTickets, giftTvMinutes, giftedTodayMins, GIFT_DAILY_CAP_MINS, TV_SECONDS,
+  rawTvTickets, tvTickets, giftTvTickets, giftedTodayTickets, GIFT_DAILY_CAP_TICKETS,
+  TICKETS_PER_SHOW,
   customTvVideos, addCustomTvVideo, removeCustomTvVideo, setCustomTvTitle, parseYouTubeId,
 } from './tv';
 import { familyCode, setFamilyCode, pullState, pushState } from './sync';
@@ -15,11 +16,10 @@ import { familyCode, setFamilyCode, pullState, pushState } from './sync';
 export function ParentPage({ onExit, onRecorder }: { onExit: () => void; onRecorder: () => void }) {
   // Re-render after a gift so the numbers update.
   const [, bump] = useState(0);
-  const minsPerTicket = TV_SECONDS / 60;
-  const giftedToday = giftedTodayMins();
-  const giftLeft = GIFT_DAILY_CAP_MINS - giftedToday;
+  const giftedToday = giftedTodayTickets();
+  const giftLeft = GIFT_DAILY_CAP_TICKETS - giftedToday;
   const gift = (mins: number) => {
-    if (giftTvMinutes(mins)) bump((n) => n + 1);
+    if (giftTvTickets(mins)) bump((n) => n + 1);
   };
 
   // Parent favorites: paste a YouTube link, it leads the TV rotation.
@@ -84,27 +84,29 @@ export function ParentPage({ onExit, onRecorder }: { onExit: () => void; onRecor
 
       <h2 className="rec__label">Animal TV</h2>
       <p className="rec__direction">
-        {tvTickets()} ticket{tvTickets() === 1 ? '' : 's'} banked ({tvTickets() * minsPerTicket} min)
-        · gifted today: {giftedToday} of {GIFT_DAILY_CAP_MINS} min
+        {rawTvTickets()} ticket{rawTvTickets() === 1 ? '' : 's'} in his pocket
+        · {tvTickets()} show{tvTickets() === 1 ? '' : 's'} he can watch
+        · gifted today: {giftedToday} of {GIFT_DAILY_CAP_TICKETS}
       </p>
       <div className="rec__row">
         <button
           className="rec__btn rec__btn--slim"
-          disabled={giftLeft < minsPerTicket}
-          onClick={() => gift(minsPerTicket)}
+          disabled={giftLeft < 1}
+          onClick={() => gift(1)}
         >
-          🎟️ gift 3 minutes
+          🎟️ gift 1 ticket
         </button>
         <button
           className="rec__btn rec__btn--slim"
-          disabled={giftLeft < minsPerTicket * 2}
-          onClick={() => gift(minsPerTicket * 2)}
+          disabled={giftLeft < TICKETS_PER_SHOW}
+          onClick={() => gift(TICKETS_PER_SHOW)}
         >
-          🎟️🎟️ gift 6 minutes
+          🎟️🎟️🎟️ gift {TICKETS_PER_SHOW} (a full show)
         </button>
       </div>
       <p className="rec__direction">
-        Good-behavior tickets. 3 minutes each, at most {GIFT_DAILY_CAP_MINS} gifted minutes a day.
+        Good-behavior tickets, one at a time. {TICKETS_PER_SHOW} tickets = one 3-minute
+        show. At most {GIFT_DAILY_CAP_TICKETS} gifted a day.
       </p>
 
       <h2 className="rec__label">Favorite Shows</h2>

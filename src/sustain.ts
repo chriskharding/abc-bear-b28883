@@ -56,6 +56,22 @@ export const played: string[] = [];
 declare global { interface Window { __sustainPlayed?: string[] } }
 if (typeof window !== 'undefined') window.__sustainPlayed = played;
 
+/** Nearest upward zero crossing to `t` seconds, so a loop splice lands
+ *  where the waveform is at zero both sides - a splice anywhere else
+ *  clicks once per pass. */
+function zeroCross(buf: AudioBuffer, t: number): number {
+  const data = buf.getChannelData(0);
+  const sr = buf.sampleRate;
+  const center = Math.floor(t * sr);
+  const span = Math.floor(0.05 * sr);
+  for (let d = 0; d < span; d++) {
+    for (const i of [center + d, center - d]) {
+      if (i > 1 && i < data.length && data[i - 1] <= 0 && data[i] > 0) return i / sr;
+    }
+  }
+  return t;
+}
+
 function playNow(id: string, buf: AudioBuffer, hold: boolean) {
   played.push(id);
   const now = ac().currentTime;
@@ -77,8 +93,8 @@ function playNow(id: string, buf: AudioBuffer, hold: boolean) {
   // long take (a real recorded hold) plays straight through, no loop.
   if (hold && buf.duration > 0.25 && buf.duration < 1.2) {
     src.loop = true;
-    src.loopStart = buf.duration * 0.35;
-    src.loopEnd = buf.duration * 0.8;
+    src.loopStart = zeroCross(buf, buf.duration * 0.35);
+    src.loopEnd = zeroCross(buf, buf.duration * 0.8);
   }
 
   const g = ac().createGain();
@@ -86,9 +102,14 @@ function playNow(id: string, buf: AudioBuffer, hold: boolean) {
   g.gain.linearRampToValueAtTime(1, now + FADE_S);
   src.connect(g).connect(ac().destination);
   src.start(now);
-  // Anything non-looping ends on its own (a long held take included); a
-  // looping hold gets released by whatever comes next, or the lift.
-  if (!src.loop) src.stop(now + buf.duration);
+  // Anything non-looping ends on its own (a long held take included), but
+  // through a release ramp: a take that ends off zero clicks if just cut.
+  if (!src.loop) {
+    const end = now + buf.duration;
+    g.gain.setValueAtTime(1, Math.max(now + FADE_S, end - 0.03));
+    g.gain.linearRampToValueAtTime(0.0001, end);
+    src.stop(end + 0.01);
+  }
 
   source = src;
   gain = g;
@@ -266,8 +287,15 @@ export async function playOnce(id: string): Promise<boolean> {
   if (ac().state !== 'running') return false;
   const src = ac().createBufferSource();
   src.buffer = buf;
-  src.connect(ac().destination);
+  const g = ac().createGain();
+  const t0 = ac().currentTime;
+  const d = buf.duration;
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(1, t0 + 0.012);
+  g.gain.setValueAtTime(1, Math.max(t0 + 0.012, t0 + d - 0.03));
+  g.gain.linearRampToValueAtTime(0.0001, t0 + d);
+  src.connect(g).connect(ac().destination);
   src.start();
-  await new Promise((r) => setTimeout(r, buf.duration * 1000 + 80));
+  await new Promise((r) => setTimeout(r, d * 1000 + 80));
   return true;
 }
